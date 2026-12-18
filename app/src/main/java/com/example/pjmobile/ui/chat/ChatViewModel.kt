@@ -5,22 +5,30 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.pjmobile.ai.nlp.EdgeNlpStatus
+import com.example.pjmobile.ai.nlp.HybridNlpEngine
 import com.example.pjmobile.data.repository.FinanceRepository
 import com.example.pjmobile.di.AppContainer
 import com.example.pjmobile.domain.model.ChatMessage
-import com.example.pjmobile.domain.model.ChatSender
+import com.example.pjmobile.domain.usecase.ProcessChatInputUseCase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(
     private val userIdFlow: StateFlow<String?>,
     private val financeRepository: FinanceRepository,
+    private val processChatInputUseCase: ProcessChatInputUseCase,
+    private val hybridNlpEngine: HybridNlpEngine,
 ) : ViewModel() {
 
     val messages: StateFlow<List<ChatMessage>> = userIdFlow
@@ -29,27 +37,30 @@ class ChatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _isProcessing = MutableStateFlow(false)
+    val isProcessing: StateFlow<Boolean> = _isProcessing.asStateFlow()
+
+    val nlpStatus: EdgeNlpStatus
+        get() = hybridNlpEngine.status()
+
     fun sendMessage(rawText: String) {
         val uid = userIdFlow.value ?: return
         val text = rawText.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || _isProcessing.value) return
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            financeRepository.appendChatMessage(
-                userId = uid,
-                sender = ChatSender.USER,
-                text = text,
-                timestamp = now,
-            )
-            financeRepository.appendChatMessage(
-                userId = uid,
-                sender = ChatSender.BOT,
-                text = "Đã lưu tin nhắn ngay trên Room SQLite (sẽ tự đồng bộ Supabase). " +
-                    "Sang Phase 2, bộ bóc số tiền Regex + mô hình TextCNN (.tflite) + nhập giọng nói sẽ tự động ghi giao dịch & truy vấn thống kê 100% offline!",
-                metadata = "Room Offline · Phase 2 NLP",
-                timestamp = now + 1L,
-            )
+            _isProcessing.value = true
+            try {
+                withContext(Dispatchers.Default) {
+                    processChatInputUseCase(userId = uid, rawText = text)
+                }
+            } finally {
+                _isProcessing.value = false
+            }
         }
+    }
+
+    fun requestAdvice() {
+        sendMessage("Tháng này tôi tiêu hoang mục nào? Lập kế hoạch tiết kiệm")
     }
 
     fun clearHistory(fullName: String, onDone: () -> Unit) {
@@ -64,9 +75,9 @@ class ChatViewModel(
         val quickPrompts = listOf(
             "Sáng ăn bún bò 45k",
             "Đổ xăng 60k",
+            "Nhận lương 12tr5",
             "Hôm nay tiêu bao nhiêu?",
             "Tháng này ăn uống hết bao nhiêu?",
-            "Tư vấn tiết kiệm",
         )
 
         fun factory(
@@ -77,6 +88,8 @@ class ChatViewModel(
                 ChatViewModel(
                     userIdFlow = userIdFlow,
                     financeRepository = container.financeRepository,
+                    processChatInputUseCase = container.processChatInputUseCase,
+                    hybridNlpEngine = container.hybridNlpEngine,
                 )
             }
         }

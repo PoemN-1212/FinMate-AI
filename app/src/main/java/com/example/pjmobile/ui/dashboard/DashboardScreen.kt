@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
@@ -55,7 +56,9 @@ import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.ui.auth.FinMateBrandLogo
 import com.example.pjmobile.ui.components.BudgetProgressCard
 import com.example.pjmobile.ui.components.CategoryDonutChart
+import com.example.pjmobile.ui.components.ChristmasLightsGarland
 import com.example.pjmobile.ui.components.EmptyStateView
+import com.example.pjmobile.ui.components.FestiveHeroBackdrop
 import com.example.pjmobile.ui.components.FinMateCard
 import com.example.pjmobile.ui.components.IncomeExpenseBarChart
 import com.example.pjmobile.ui.components.MonthSelectorBar
@@ -93,6 +96,13 @@ fun DashboardScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Optional subtle festive fairy-lights garland
+        if (ext.isChristmasMode) {
+            item(key = "xmas_garland") {
+                ChristmasLightsGarland()
+            }
+        }
+
         // Header row: Brand + user greeting + live Offline-First Sync status pill
         item(key = "header") {
             Row(
@@ -104,16 +114,26 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
-                    FinMateBrandLogo(sizeDp = 38)
+                    FinMateBrandLogo(sizeDp = 42)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "FinMate AI",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            if (ext.isChristmasMode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AcUnit,
+                                    contentDescription = null,
+                                    tint = ext.festiveRed,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         Text(
-                            text = "FinMate AI",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "Xin chào, $userName",
+                            text = if (ext.isChristmasMode) "Giáng sinh an lành, $userName" else "Xin chào, $userName",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -143,20 +163,38 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(colors = listOf(ext.heroStart, ext.heroEnd)))
-                    .padding(20.dp),
+                    .background(Brush.linearGradient(colors = listOf(ext.heroStart, ext.heroEnd))),
             ) {
-                Column {
+                if (ext.isChristmasMode) {
+                    FestiveHeroBackdrop(modifier = Modifier.matchParentSize())
+                }
+                Column(modifier = Modifier.padding(20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = "Tổng số dư (${state.wallets.size} ví)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.82f),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Tổng số dư (${state.wallets.size} ví)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.86f),
+                            )
+                            if (ext.isChristmasMode) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFFFDE68A).copy(alpha = 0.22f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "Noel 2026",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFFFDE68A),
+                                    )
+                                }
+                            }
+                        }
                         IconButton(
                             onClick = onToggleMask,
                             modifier = Modifier

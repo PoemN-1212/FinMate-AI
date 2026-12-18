@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
@@ -75,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.pjmobile.R
 import com.example.pjmobile.domain.model.PasswordStrength
 import com.example.pjmobile.domain.model.SecurityQuestions
+import com.example.pjmobile.ui.components.ChristmasLightsGarland
 import com.example.pjmobile.ui.components.FinMateCard
 import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 
@@ -182,6 +184,7 @@ private fun LoginScreen(
     onGoRegister: () -> Unit,
     onGoForgot: () -> Unit,
 ) {
+    val ext = FinMateThemeDefaults.colors
     var email by rememberSaveable(savedEmail) { mutableStateOf(savedEmail) }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -191,33 +194,63 @@ private fun LoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
-        FinMateBrandLogo(sizeDp = 84)
-        Spacer(modifier = Modifier.height(14.dp))
+        if (ext.isChristmasMode) {
+            ChristmasLightsGarland(modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(6.dp))
+        } else {
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+        FinMateBrandLogo(sizeDp = 92)
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "FinMate AI",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CloudDone,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = "Offline-First · Supabase Cloud & Edge AI",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Spacer(modifier = Modifier.height(6.dp))
+        if (ext.isChristmasMode) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = ext.festiveRedContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AcUnit,
+                        contentDescription = null,
+                        tint = ext.festiveRed,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Giáng sinh an lành · Edge AI & Cloud",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = ext.festiveRed,
+                    )
+                }
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CloudDone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = "Offline-First · Supabase Cloud & Edge AI",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(22.dp))
@@ -696,8 +729,10 @@ private fun ForgotPasswordScreen(
 
 @Composable
 fun FinMateBrandLogo(sizeDp: Int, modifier: Modifier = Modifier) {
+    val isChristmas = FinMateThemeDefaults.colors.isChristmasMode
+    val resId = if (isChristmas) R.drawable.ic_finmate_logo else R.drawable.ic_finmate_logo_classic
     Image(
-        painter = painterResource(id = R.drawable.ic_finmate_logo),
+        painter = painterResource(id = resId),
         contentDescription = "FinMate AI Logo",
         contentScale = ContentScale.Crop,
         modifier = modifier

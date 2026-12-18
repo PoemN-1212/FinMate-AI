@@ -363,6 +363,7 @@ class MainViewModel(
 
     fun toggleHideBalance() = preferencesManager.toggleHideBalance()
     fun setThemeMode(mode: AppThemeMode) = preferencesManager.setThemeMode(mode)
+    fun setChristmasMode(enabled: Boolean) = preferencesManager.setChristmasMode(enabled)
     fun setHideBalanceByDefault(enabled: Boolean) = preferencesManager.setHideBalanceByDefault(enabled)
     fun setShowAiDebugBadge(enabled: Boolean) = preferencesManager.setShowAiDebugBadge(enabled)
 

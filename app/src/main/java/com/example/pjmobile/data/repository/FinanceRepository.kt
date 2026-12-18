@@ -188,6 +188,27 @@ class FinanceRepository(
         bounds: TimeBounds,
     ): Long = txDao.sumByCategoryAndPeriod(userId, type.name, category?.name, bounds.startMs, bounds.endMs)
 
+    suspend fun countByCategoryAndBounds(
+        userId: String,
+        type: TransactionType,
+        category: Category?,
+        bounds: TimeBounds,
+    ): Int = txDao.countByCategoryAndPeriod(userId, type.name, category?.name, bounds.startMs, bounds.endMs)
+
+    suspend fun groupCategoryTotalsInBounds(
+        userId: String,
+        type: TransactionType,
+        bounds: TimeBounds,
+    ): List<Triple<Category, Long, Int>> = txDao
+        .groupTotalsByCategoryInPeriod(userId, type.name, bounds.startMs, bounds.endMs)
+        .map { row -> Triple(Category.fromCode(row.category), row.total, row.txCount) }
+
+    suspend fun getBudgetsByMonthOnce(userId: String, yearMonth: YearMonthKey): List<Budget> =
+        budgetDao.getByMonthOnce(userId, yearMonth.storageKey()).map { it.toDomain() }
+
+    suspend fun getDefaultWalletName(userId: String): String =
+        walletDao.getActiveOnce(userId).firstOrNull()?.name ?: "Tiền mặt"
+
     suspend fun saveTransaction(userId: String, tx: Transaction): Transaction {
         val now = System.currentTimeMillis()
         val resolvedWalletId = tx.walletId ?: walletDao.getActiveOnce(userId).firstOrNull()?.id
@@ -492,11 +513,13 @@ class FinanceRepository(
                 id = newUuid(),
                 userId = userId,
                 sender = ChatSender.BOT.name,
-                text = "Xin chào $fullName! Mình là FinMate AI — chạy Offline-First trên Room SQLite và tự đồng bộ an toàn lên Supabase Cloud.\n\n" +
-                    "Hiện ứng dụng đã hoàn thiện đầy đủ Đa ví, Ngân sách, Mục tiêu tiết kiệm, Định kỳ, Điểm sức khỏe tài chính & Admin Console. " +
-                    "Sang Phase 2, mình sẽ tự động bóc câu tiếng Việt (vd: \"sáng ăn bún bò 45k\", \"tháng này ăn uống hết bao nhiêu?\") ngay trên điện thoại!",
+                text = "Xin chào $fullName! Mình là FinMate AI — trợ lý tài chính Edge AI chạy 100% Offline trên Room SQLite & tự đồng bộ Supabase.\n\n" +
+                    "Bạn có thể gõ hoặc bấm nút Mic nói tự nhiên:\n" +
+                    "• Ghi nhanh: \"sáng ăn bún bò 45k\", \"đổ xăng 60k\", \"nhận lương 12tr5\"\n" +
+                    "• Hỏi số liệu 100% chính xác: \"hôm nay tiêu bao nhiêu?\", \"tháng này ăn uống hết bao nhiêu?\"\n" +
+                    "• Phân tích nhanh: \"tháng này tôi tiêu hoang mục nào?\"",
                 linkedTransactionId = null,
-                metadata = "Offline-First · Supabase Sync",
+                metadata = "Edge AI Fast Path · 100% Offline",
                 timestamp = now,
                 updatedAt = now,
                 deletedAt = null,

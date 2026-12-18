@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.ai.nlp.EdgeNlpStatus
 import com.example.pjmobile.data.local.AppPreferences
 import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.User
@@ -87,8 +89,10 @@ fun SettingsSection(
     user: User,
     preferences: AppPreferences,
     syncState: SyncUiState,
+    edgeNlpStatus: EdgeNlpStatus,
     totalTransactionCount: Int,
     onSyncNow: () -> Unit,
+    onRunNlpBenchmark: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
@@ -98,6 +102,7 @@ fun SettingsSection(
     onSetBiometric: (Boolean) -> Unit,
     onLogout: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetChristmasMode: (Boolean) -> Unit,
     onSetHideBalanceByDefault: (Boolean) -> Unit,
     onSetShowAiDebugBadge: (Boolean) -> Unit,
     onSeedSampleData: () -> Unit,
@@ -280,7 +285,23 @@ fun SettingsSection(
                     Text("Trạng thái Edge AI (100% trên thiết bị)", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                StatusRow("Fast Path (TextCNN .tflite)", "Đợt 2 (~3 MB, < 10 ms)", "Phase 2", ext.aiAccentContainer, ext.aiAccent)
+                StatusRow(
+                    title = "Fast Path (TextCNN .tflite)",
+                    subtitle = edgeNlpStatus.detailMessage,
+                    badgeText = if (edgeNlpStatus.isTfliteLoaded) "TextCNN" else "Fallback",
+                    badgeBg = if (edgeNlpStatus.isTfliteLoaded) MaterialTheme.colorScheme.primaryContainer else ext.aiAccentContainer,
+                    badgeFg = if (edgeNlpStatus.isTfliteLoaded) MaterialTheme.colorScheme.primary else ext.aiAccent,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onRunNlpBenchmark,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Speed, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Chạy thử Benchmark tốc độ NLP (10 câu)")
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
                 StatusRow("Offline OCR (ML Kit v2)", "Quét hóa đơn + lưu ảnh Supabase Storage", "Phase 3", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
@@ -312,6 +333,13 @@ fun SettingsSection(
                         ) { Text(mode.label, style = MaterialTheme.typography.labelMedium) }
                     }
                 }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
+                ToggleRow(
+                    title = "Chế độ Giáng sinh ❄️",
+                    subtitle = "Hiệu ứng bông tuyết rơi, đèn lễ hội & logo Noel",
+                    checked = preferences.christmasMode,
+                    onCheckedChange = onSetChristmasMode,
+                )
             }
         }
 

@@ -12,6 +12,12 @@ import com.example.pjmobile.data.local.entity.TransactionEntity
 import com.example.pjmobile.data.local.entity.WalletEntity
 import kotlinx.coroutines.flow.Flow
 
+data class CategoryAggregateRow(
+    val category: String,
+    val total: Long,
+    val txCount: Int,
+)
+
 @Dao
 interface WalletDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -72,6 +78,33 @@ interface TransactionDao {
         startMs: Long,
         endMs: Long,
     ): Long
+
+    @Query(
+        "SELECT COUNT(*) FROM transactions " +
+            "WHERE userId = :userId AND deletedAt IS NULL AND type = :type " +
+            "AND (:category IS NULL OR category = :category) " +
+            "AND timestamp >= :startMs AND timestamp < :endMs",
+    )
+    suspend fun countByCategoryAndPeriod(
+        userId: String,
+        type: String,
+        category: String?,
+        startMs: Long,
+        endMs: Long,
+    ): Int
+
+    @Query(
+        "SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS txCount FROM transactions " +
+            "WHERE userId = :userId AND deletedAt IS NULL AND type = :type " +
+            "AND timestamp >= :startMs AND timestamp < :endMs " +
+            "GROUP BY category ORDER BY total DESC",
+    )
+    suspend fun groupTotalsByCategoryInPeriod(
+        userId: String,
+        type: String,
+        startMs: Long,
+        endMs: Long,
+    ): List<CategoryAggregateRow>
 
     @Query("SELECT * FROM transactions WHERE userId = :userId AND syncStatus != 'SYNCED'")
     suspend fun getPendingSync(userId: String): List<TransactionEntity>

@@ -55,3 +55,29 @@ val CatEducation = Color(0xFF0891B2)  // Cyan
 val CatHealth = Color(0xFFE11D48)     // Rose
 val CatIncome = Color(0xFF059669)     // Emerald
 val CatOther = Color(0xFF64748B)      // Slate
+
+// Christmas Festive Edition Palette (Pine Forest + Cranberry Red + Champagne Gold + Winter Snow)
+val Pine700 = Color(0xFF0B664F)
+val Pine800 = Color(0xFF0A4D3E)
+val Pine900 = Color(0xFF07362D)
+val Pine300 = Color(0xFF5EEAD4)
+val Pine100 = Color(0xFFD1FAE5)
+
+val CranberryLight = Color(0xFFC81E35)
+val CranberryContainerLight = Color(0xFFFFE4E8)
+val CranberryDark = Color(0xFFFB7185)
+val CranberryContainerDark = Color(0xFF5A1624)
+
+val ChampagneGoldLight = Color(0xFFD99B00)
+val ChampagneGoldContainerLight = Color(0xFFFEF3C7)
+val ChampagneGoldDark = Color(0xFFFCD34D)
+val ChampagneGoldContainerDark = Color(0xFF4B370C)
+
+val SnowBackgroundLight = Color(0xFFF5F9F8)
+val SnowSurfaceDark = Color(0xFF0E1D23)
+val SnowBackgroundDark = Color(0xFF071216)
+val FestiveHeroStartLight = Color(0xFF0B5A46)
+val FestiveHeroMidLight = Color(0xFF15473E)
+val FestiveHeroEndLight = Color(0xFF7C1D2B)
+val FestiveHeroStartDark = Color(0xFF093E33)
+val FestiveHeroEndDark = Color(0xFF581220)

@@ -6,12 +6,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.pjmobile.ui.MainViewModel
+import com.example.pjmobile.ui.components.SnowfallOverlay
 import com.example.pjmobile.ui.navigation.FinMateApp
 import com.example.pjmobile.ui.theme.AppThemeMode
 import com.example.pjmobile.ui.theme.FinMateTheme
@@ -38,11 +42,17 @@ class MainActivity : FragmentActivity() {
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            FinMateTheme(themeMode = prefs.themeMode) {
-                FinMateApp(
-                    container = container,
-                    mainViewModel = mainViewModel,
-                )
+            FinMateTheme(
+                themeMode = prefs.themeMode,
+                christmasMode = prefs.christmasMode,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FinMateApp(
+                        container = container,
+                        mainViewModel = mainViewModel,
+                    )
+                    SnowfallOverlay(enabled = prefs.christmasMode)
+                }
             }
         }
     }

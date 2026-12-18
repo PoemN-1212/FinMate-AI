@@ -34,6 +34,12 @@ data class FinMateExtendedColors(
     val cardBorder: Color,
     val heroStart: Color,
     val heroEnd: Color,
+    val festiveRed: Color,
+    val festiveRedContainer: Color,
+    val festiveGold: Color,
+    val festiveGoldContainer: Color,
+    val isDark: Boolean,
+    val isChristmasMode: Boolean,
 )
 
 private val LightExtendedColors = FinMateExtendedColors(
@@ -48,6 +54,12 @@ private val LightExtendedColors = FinMateExtendedColors(
     cardBorder = Slate200,
     heroStart = Emerald800,
     heroEnd = Emerald900,
+    festiveRed = CranberryLight,
+    festiveRedContainer = CranberryContainerLight,
+    festiveGold = ChampagneGoldLight,
+    festiveGoldContainer = ChampagneGoldContainerLight,
+    isDark = false,
+    isChristmasMode = false,
 )
 
 private val DarkExtendedColors = FinMateExtendedColors(
@@ -62,6 +74,26 @@ private val DarkExtendedColors = FinMateExtendedColors(
     cardBorder = Color(0xFF1F2B42),
     heroStart = Color(0xFF0F4C4A),
     heroEnd = Color(0xFF0B2F3A),
+    festiveRed = CranberryDark,
+    festiveRedContainer = CranberryContainerDark,
+    festiveGold = ChampagneGoldDark,
+    festiveGoldContainer = ChampagneGoldContainerDark,
+    isDark = true,
+    isChristmasMode = false,
+)
+
+private val ChristmasLightExtendedColors = LightExtendedColors.copy(
+    cardBorder = Color(0xFFD9E6E2),
+    heroStart = FestiveHeroStartLight,
+    heroEnd = FestiveHeroEndLight,
+    isChristmasMode = true,
+)
+
+private val ChristmasDarkExtendedColors = DarkExtendedColors.copy(
+    cardBorder = Color(0xFF1B333A),
+    heroStart = FestiveHeroStartDark,
+    heroEnd = FestiveHeroEndDark,
+    isChristmasMode = true,
 )
 
 val LocalFinMateColors = staticCompositionLocalOf { LightExtendedColors }
@@ -97,6 +129,19 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFF7F1D1D),
 )
 
+private val ChristmasLightColorScheme = LightColorScheme.copy(
+    primary = Pine700,
+    primaryContainer = Pine100,
+    onPrimaryContainer = Pine900,
+    secondary = CranberryLight,
+    secondaryContainer = CranberryContainerLight,
+    onSecondaryContainer = Color(0xFF7F1D1D),
+    background = SnowBackgroundLight,
+    surfaceVariant = Color(0xFFEBF2F0),
+    surfaceContainer = Color(0xFFEDF4F2),
+    outlineVariant = Color(0xFFD9E6E2),
+)
+
 private val DarkColorScheme = darkColorScheme(
     primary = Emerald300,
     onPrimary = Color(0xFF042F2E),
@@ -128,6 +173,23 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFECACA),
 )
 
+private val ChristmasDarkColorScheme = DarkColorScheme.copy(
+    primary = Pine300,
+    primaryContainer = Pine900,
+    onPrimaryContainer = Pine100,
+    secondary = CranberryDark,
+    secondaryContainer = CranberryContainerDark,
+    onSecondaryContainer = CranberryContainerLight,
+    background = SnowBackgroundDark,
+    surface = SnowSurfaceDark,
+    surfaceVariant = Color(0xFF162B32),
+    surfaceContainerLowest = SnowBackgroundDark,
+    surfaceContainerLow = SnowSurfaceDark,
+    surfaceContainer = Color(0xFF13252C),
+    surfaceContainerHigh = Color(0xFF1A313A),
+    outlineVariant = Color(0xFF1B333A),
+)
+
 object FinMateThemeDefaults {
     val colors: FinMateExtendedColors
         @Composable get() = LocalFinMateColors.current
@@ -136,6 +198,7 @@ object FinMateThemeDefaults {
 @Composable
 fun FinMateTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    christmasMode: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -143,8 +206,18 @@ fun FinMateTheme(
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
     }
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val colorScheme = when {
+        darkTheme && christmasMode -> ChristmasDarkColorScheme
+        darkTheme -> DarkColorScheme
+        christmasMode -> ChristmasLightColorScheme
+        else -> LightColorScheme
+    }
+    val extendedColors = when {
+        darkTheme && christmasMode -> ChristmasDarkExtendedColors
+        darkTheme -> DarkExtendedColors
+        christmasMode -> ChristmasLightExtendedColors
+        else -> LightExtendedColors
+    }
 
     CompositionLocalProvider(LocalFinMateColors provides extendedColors) {
         MaterialTheme(

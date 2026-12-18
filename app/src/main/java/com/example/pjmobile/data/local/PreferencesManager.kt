@@ -21,6 +21,7 @@ data class AppPreferences(
     val rememberMe: Boolean = true,
     val pinLockEnabled: Boolean = false,
     val biometricEnabled: Boolean = false,
+    val christmasMode: Boolean = true,
 )
 
 private data class CachedUserRecord(
@@ -63,6 +64,7 @@ class PreferencesManager(
             rememberMe = prefs.getBoolean(KEY_REMEMBER_ME, true),
             pinLockEnabled = !prefs.getString(KEY_PIN_HASH, null).isNullOrBlank(),
             biometricEnabled = prefs.getBoolean(KEY_BIOMETRIC, false),
+            christmasMode = prefs.getBoolean(KEY_CHRISTMAS_MODE, true),
         )
     }
 
@@ -169,6 +171,11 @@ class PreferencesManager(
         _state.value = _state.value.copy(themeMode = mode)
     }
 
+    fun setChristmasMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CHRISTMAS_MODE, enabled).apply()
+        _state.value = _state.value.copy(christmasMode = enabled)
+    }
+
     fun toggleHideBalance() {
         _state.value = _state.value.copy(hideBalance = !_state.value.hideBalance)
     }
@@ -218,5 +225,6 @@ class PreferencesManager(
         private const val KEY_REMEMBER_ME = "remember_me"
         private const val KEY_PIN_HASH = "app_pin_hash"
         private const val KEY_BIOMETRIC = "app_biometric_enabled"
+        private const val KEY_CHRISTMAS_MODE = "christmas_mode"
     }
 }

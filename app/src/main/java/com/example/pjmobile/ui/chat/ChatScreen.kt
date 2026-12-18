@@ -1,5 +1,11 @@
 package com.example.pjmobile.ui.chat
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -30,8 +36,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -53,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.ai.nlp.EdgeNlpStatus
 import com.example.pjmobile.domain.model.ChatMessage
 import com.example.pjmobile.domain.model.ChatSender
 import com.example.pjmobile.domain.util.DateTimeUtils
@@ -61,16 +73,48 @@ import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 @Composable
 fun ChatScreen(
     messages: List<ChatMessage>,
+    nlpStatus: EdgeNlpStatus,
+    isProcessing: Boolean,
     showDebugBadge: Boolean,
     onSendMessage: (String) -> Unit,
+    onRequestAdvice: () -> Unit,
     onClearHistory: () -> Unit,
     onEditLinkedTransaction: (String) -> Unit,
     onAddManual: () -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ext = FinMateThemeDefaults.colors
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                onSendMessage(spoken)
+            }
+        }
+    }
+
+    fun launchVietnameseVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói giao dịch hoặc câu hỏi (VD: Sáng ăn bún bò 45k)")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            onShowMessage("Thiết bị chưa cài dịch vụ nhận diện giọng nói Google.")
+        }
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -116,7 +160,11 @@ fun ChatScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Edge AI Offline · Phase 2 sẽ kích hoạt NLP",
+                        text = if (nlpStatus.isTfliteLoaded) {
+                            "Edge AI · TextCNN .tflite · 100% Offline"
+                        } else {
+                            "Edge AI Fast Path (Fallback) · 100% Offline"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -154,7 +202,7 @@ fun ChatScreen(
             }
         }
 
-        // Quick prompts
+        // Quick prompts + AI Advice trigger
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,16 +210,41 @@ fun ChatScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AssistChip(
+                onClick = onRequestAdvice,
+                enabled = !isProcessing,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.TipsAndUpdates,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = ext.aiAccent,
+                    )
+                },
+                label = {
+                    Text(
+                        text = "AI Tư vấn",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ext.aiAccent,
+                    )
+                },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = ext.aiAccentContainer,
+                ),
+                border = BorderStroke(1.dp, ext.aiAccent.copy(alpha = 0.25f)),
+                shape = RoundedCornerShape(50),
+            )
             for (prompt in ChatViewModel.quickPrompts) {
                 AssistChip(
                     onClick = { onSendMessage(prompt) },
+                    enabled = !isProcessing,
                     label = { Text(prompt, style = MaterialTheme.typography.labelMedium) },
                     shape = RoundedCornerShape(50),
                 )
             }
         }
 
-        // Composer bar
+        // Composer bar (Text + Vietnamese Voice Mic + Send)
         Surface(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(0.5.dp, ext.cardBorder),
@@ -183,19 +256,31 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                FilledTonalIconButton(
+                    onClick = { launchVietnameseVoice() },
+                    enabled = !isProcessing,
+                    modifier = Modifier.size(46.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "Nhập bằng giọng nói tiếng Việt",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("Nhập giao dịch hoặc câu hỏi...") },
+                    placeholder = { Text("VD: sáng ăn bún bò 45k...") },
                     singleLine = false,
                     maxLines = 3,
+                    enabled = !isProcessing,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Send,
                     ),
                     keyboardActions = KeyboardActions(
                         onSend = {
-                            if (input.isNotBlank()) {
+                            if (input.isNotBlank() && !isProcessing) {
                                 onSendMessage(input)
                                 input = ""
                             }
@@ -206,21 +291,29 @@ fun ChatScreen(
                 )
                 FilledIconButton(
                     onClick = {
-                        if (input.isNotBlank()) {
+                        if (input.isNotBlank() && !isProcessing) {
                             onSendMessage(input)
                             input = ""
                         }
                     },
-                    enabled = input.isNotBlank(),
+                    enabled = input.isNotBlank() && !isProcessing,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                     ),
                     modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = "Gửi",
-                    )
+                    if (isProcessing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = "Gửi",
+                        )
+                    }
                 }
             }
         }

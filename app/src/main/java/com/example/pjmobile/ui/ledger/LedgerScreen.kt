@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.ai.nlp.EdgeNlpStatus
 import com.example.pjmobile.data.local.AppPreferences
 import com.example.pjmobile.domain.model.Budget
 import com.example.pjmobile.domain.model.Category
@@ -95,8 +96,10 @@ fun LedgerScreen(
     planningState: PlanningUiState,
     preferences: AppPreferences,
     syncState: SyncUiState,
+    edgeNlpStatus: EdgeNlpStatus,
     totalTransactionCount: Int,
     onSyncNow: () -> Unit,
+    onRunNlpBenchmark: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
@@ -129,6 +132,7 @@ fun LedgerScreen(
     onDeleteRecurring: (String) -> Unit,
     onRunRecurringNow: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetChristmasMode: (Boolean) -> Unit,
     onSetHideBalanceByDefault: (Boolean) -> Unit,
     onSetShowAiDebugBadge: (Boolean) -> Unit,
     onSeedSampleData: () -> Unit,
@@ -218,8 +222,10 @@ fun LedgerScreen(
                 user = user,
                 preferences = preferences,
                 syncState = syncState,
+                edgeNlpStatus = edgeNlpStatus,
                 totalTransactionCount = totalTransactionCount,
                 onSyncNow = onSyncNow,
+                onRunNlpBenchmark = onRunNlpBenchmark,
                 onOpenAdminConsole = onOpenAdminConsole,
                 onBootstrapFirstAdmin = onBootstrapFirstAdmin,
                 onUpdateProfile = onUpdateProfile,
@@ -229,6 +235,7 @@ fun LedgerScreen(
                 onSetBiometric = onSetBiometric,
                 onLogout = onLogout,
                 onSetThemeMode = onSetThemeMode,
+                onSetChristmasMode = onSetChristmasMode,
                 onSetHideBalanceByDefault = onSetHideBalanceByDefault,
                 onSetShowAiDebugBadge = onSetShowAiDebugBadge,
                 onSeedSampleData = onSeedSampleData,

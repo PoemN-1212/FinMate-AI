@@ -42,6 +42,9 @@ android {
         compose = true
         buildConfig = true
     }
+    androidResources {
+        noCompress += "tflite"
+    }
 }
 
 room {
@@ -68,6 +71,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.okhttp)
     implementation(libs.gson)
+    implementation(libs.litert)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -1,6 +1,6 @@
 # Báo cáo Tiến độ & Lộ trình Phát triển — FINMATE AI
 
-> **Ngày cập nhật:** 18/12/2026  
+> **Ngày cập nhật:** 19/12/2026  
 > **Repository GitHub:** https://github.com/PoemN-1212/FinMate-AI.git  
 > **Nhánh hiện tại / Commit:** `main` · `901c34a`  
 > **Supabase Project:** `finmate-ai` (`https://xjsthfvrauvkfkxcxpma.supabase.co`)  
@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
     W1["Đợt 1: Nền tảng & App chuẩn — 100%"]
-    W2["Đợt 2: Edge AI Fast Path & Kaggle KD — 0%"]
+    W2["Đợt 2: Edge AI Fast Path & Kaggle KD — 95% (chờ chạy Kaggle)"]
     W3["Đợt 3: Offline OCR & Storage — 0%"]
     W4["Đợt 4: Local SLM On-Device RAG — 0%"]
     W5["Đợt 5: Benchmark & Bảo vệ đồ án — 0%"]
@@ -28,7 +28,7 @@ flowchart LR
 | Supabase Cloud (DB + RLS + RBAC + Storage) | Hoàn thành | 100% | Đã chạy SQL & tắt Confirm email |
 | Đợt 1A — Offline-First Room + Sync + Auth + Admin | Hoàn thành | 100% | Build xanh, 0 warning, 9/9 unit tests |
 | Đợt 1B — Đa ví, Goals, Recurring, Calendar, PIN, Analytics | Hoàn thành | 100% | Đã verify đăng nhập & sync trên máy ảo |
-| Đợt 2 — Fast-Path NLP (`TextCNN` + Regex + Voice + Kaggle) | Chưa bắt đầu | 0% | Ưu tiên tiếp theo |
+| Đợt 2 — Fast-Path NLP (`TextCNN` + Regex + Voice + Kaggle) | Đã code xong 100% | 95% | 47/47 unit tests pass; chỉ còn chạy `ml/finmate_kd_train.ipynb` trên Kaggle để lấy `.tflite` + `vocab.json` |
 | Đợt 3 — Offline Receipt OCR (CameraX + ML Kit + Storage) | Chưa bắt đầu | 0% | Đã có khung `ScanScreen` & bucket `receipts` |
 | Đợt 4 — Slow-Path Local SLM (MediaPipe + On-Device RAG) | Chưa bắt đầu | 0% | Tùy chọn nâng cao (đọc model ngoài) |
 | Đợt 5 — Kiểm thử, Benchmark & Slide thuyết trình | Chưa bắt đầu | 0% | Đo Macro-F1 / MB / ms + Airplane Mode |

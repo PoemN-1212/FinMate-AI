@@ -58,6 +58,7 @@ import com.example.pjmobile.ui.ledger.LedgerSubTab
 import com.example.pjmobile.ui.ledger.LedgerViewModel
 import com.example.pjmobile.ui.scan.ScanScreen
 import com.example.pjmobile.ui.security.AppLockScreen
+import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 
 private enum class FinMateTab(
     val route: String,
@@ -140,6 +141,8 @@ private fun AuthenticatedFinMateShell(
     val budgetState by ledgerViewModel.budgetState.collectAsStateWithLifecycle()
     val planningState by ledgerViewModel.planningState.collectAsStateWithLifecycle()
     val chatMessages by chatViewModel.messages.collectAsStateWithLifecycle()
+    val chatProcessing by chatViewModel.isProcessing.collectAsStateWithLifecycle()
+    val edgeNlpStatus = remember(container) { container.hybridNlpEngine.status() }
 
     var ledgerSubTab by rememberSaveable { mutableStateOf(LedgerSubTab.HISTORY) }
     var showAdminConsole by rememberSaveable { mutableStateOf(false) }
@@ -189,10 +192,11 @@ private fun AuthenticatedFinMateShell(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             if (showFab) {
+                val ext = FinMateThemeDefaults.colors
                 FloatingActionButton(
                     onClick = mainViewModel::openAddTransaction,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = if (ext.isChristmasMode) ext.festiveRed else MaterialTheme.colorScheme.primary,
+                    contentColor = androidx.compose.ui.graphics.Color.White,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Thêm giao dịch")
                 }
@@ -252,8 +256,11 @@ private fun AuthenticatedFinMateShell(
             composable(FinMateTab.CHAT.route) {
                 ChatScreen(
                     messages = chatMessages,
+                    nlpStatus = edgeNlpStatus,
+                    isProcessing = chatProcessing,
                     showDebugBadge = preferences.showAiDebugBadge,
                     onSendMessage = chatViewModel::sendMessage,
+                    onRequestAdvice = chatViewModel::requestAdvice,
                     onClearHistory = {
                         chatViewModel.clearHistory(user.fullName) {
                             mainViewModel.emitMessage("Đã làm mới lịch sử trò chuyện")
@@ -261,6 +268,7 @@ private fun AuthenticatedFinMateShell(
                     },
                     onEditLinkedTransaction = mainViewModel::openEditTransactionById,
                     onAddManual = mainViewModel::openAddTransaction,
+                    onShowMessage = mainViewModel::emitMessage,
                 )
             }
             composable(FinMateTab.SCAN.route) {
@@ -281,8 +289,22 @@ private fun AuthenticatedFinMateShell(
                     planningState = planningState,
                     preferences = preferences,
                     syncState = syncState,
+                    edgeNlpStatus = edgeNlpStatus,
                     totalTransactionCount = totalTxCount,
                     onSyncNow = { mainViewModel.syncNow(showToast = true) },
+                    onRunNlpBenchmark = {
+                        val report = container.hybridNlpEngine.runLatencyBenchmark()
+                        val msg = String.format(
+                            java.util.Locale.US,
+                            "Benchmark %s (%d câu): TB %.2f ms (nhanh nhất %.2f ms, chậm nhất %.2f ms)",
+                            report.engine.shortLabel,
+                            report.sampleCount,
+                            report.avgLatencyMs,
+                            report.minLatencyMs,
+                            report.maxLatencyMs,
+                        )
+                        mainViewModel.emitMessage(msg)
+                    },
                     onOpenAdminConsole = { showAdminConsole = true },
                     onBootstrapFirstAdmin = mainViewModel::bootstrapFirstAdmin,
                     onUpdateProfile = mainViewModel::updateProfile,
@@ -351,6 +373,7 @@ private fun AuthenticatedFinMateShell(
                         }
                     },
                     onSetThemeMode = mainViewModel::setThemeMode,
+                    onSetChristmasMode = mainViewModel::setChristmasMode,
                     onSetHideBalanceByDefault = mainViewModel::setHideBalanceByDefault,
                     onSetShowAiDebugBadge = mainViewModel::setShowAiDebugBadge,
                     onSeedSampleData = mainViewModel::seedSampleData,
