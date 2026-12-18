@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cho phép gọi HTTP nội bộ tới XAMPP (10.0.2.2 trên máy ảo hoặc IP LAN khi demo trên máy thật) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
