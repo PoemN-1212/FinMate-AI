@@ -8,8 +8,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.pjmobile.data.repository.FinanceRepository
 import com.example.pjmobile.di.AppContainer
 import com.example.pjmobile.domain.analytics.AnomalyAlert
+import com.example.pjmobile.domain.analytics.BehavioralCoachEngine
 import com.example.pjmobile.domain.analytics.FinancialAnalyticsEngine
 import com.example.pjmobile.domain.analytics.FinancialHealthReport
+import com.example.pjmobile.domain.analytics.MoneyLeaksReport
+import com.example.pjmobile.domain.analytics.MoodSpendingReport
+import com.example.pjmobile.domain.analytics.NoSpendChallengeReport
+import com.example.pjmobile.domain.analytics.SpendingHeatmapReport
 import com.example.pjmobile.domain.analytics.StreakReport
 import com.example.pjmobile.domain.model.BudgetProgress
 import com.example.pjmobile.domain.model.CategorySummary
@@ -44,6 +49,10 @@ data class DashboardUiState(
     val healthReport: FinancialHealthReport = FinancialHealthReport(0, "—", "", 0, 0, 0, null),
     val streakReport: StreakReport = StreakReport(0, 0, false, emptyList()),
     val anomalyAlerts: List<AnomalyAlert> = emptyList(),
+    val heatmapReport: SpendingHeatmapReport = BehavioralCoachEngine.buildTimeHeatmap(emptyList()),
+    val moneyLeaksReport: MoneyLeaksReport = BehavioralCoachEngine.detectMoneyLeaks(emptyList()),
+    val moodReport: MoodSpendingReport = BehavioralCoachEngine.analyzeMoodSpending(emptyList()),
+    val noSpendReport: NoSpendChallengeReport = BehavioralCoachEngine.buildNoSpendChallenge(emptyList()),
 ) {
     val monthNet: Long get() = monthIncome - monthExpense
     val savingsRatePercent: Int?
@@ -94,6 +103,10 @@ class DashboardViewModel(
                         streakDays = streak.currentStreak,
                     )
                     val anomalies = FinancialAnalyticsEngine.detectAnomalies(allTx, monthTx)
+                    val heatmap = BehavioralCoachEngine.buildTimeHeatmap(monthTx)
+                    val moneyLeaks = BehavioralCoachEngine.detectMoneyLeaks(monthTx)
+                    val moodReport = BehavioralCoachEngine.analyzeMoodSpending(monthTx)
+                    val noSpend = BehavioralCoachEngine.buildNoSpendChallenge(allTx)
 
                     DashboardUiState(
                         selectedMonth = ym,
@@ -111,6 +124,10 @@ class DashboardViewModel(
                         healthReport = health,
                         streakReport = streak,
                         anomalyAlerts = anomalies,
+                        heatmapReport = heatmap,
+                        moneyLeaksReport = moneyLeaks,
+                        moodReport = moodReport,
+                        noSpendReport = noSpend,
                     )
                 }
             }

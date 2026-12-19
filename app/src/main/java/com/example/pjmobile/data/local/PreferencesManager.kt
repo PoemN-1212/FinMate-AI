@@ -2,6 +2,7 @@ package com.example.pjmobile.data.local
 
 import android.content.Context
 import com.example.pjmobile.domain.model.AccountStatus
+import com.example.pjmobile.domain.model.AiPersona
 import com.example.pjmobile.domain.model.User
 import com.example.pjmobile.domain.model.UserRole
 import com.example.pjmobile.domain.security.PinHasher
@@ -22,6 +23,17 @@ data class AppPreferences(
     val pinLockEnabled: Boolean = false,
     val biometricEnabled: Boolean = false,
     val christmasMode: Boolean = true,
+    val snowfallEnabled: Boolean = true,
+    val dailyReminderEnabled: Boolean = true,
+    val dailyReminderHour: Int = 20,
+    val dailyReminderMinute: Int = 30,
+    val budgetAlertEnabled: Boolean = true,
+    val recurringAlertEnabled: Boolean = true,
+    val bankAutoLogEnabled: Boolean = true,
+    val aiPersona: AiPersona = AiPersona.EXPERT,
+    val vietQrBankBin: String = "970436", // Default: Vietcombank
+    val vietQrAccountNumber: String = "",
+    val vietQrAccountName: String = "",
 )
 
 private data class CachedUserRecord(
@@ -65,6 +77,17 @@ class PreferencesManager(
             pinLockEnabled = !prefs.getString(KEY_PIN_HASH, null).isNullOrBlank(),
             biometricEnabled = prefs.getBoolean(KEY_BIOMETRIC, false),
             christmasMode = prefs.getBoolean(KEY_CHRISTMAS_MODE, true),
+            snowfallEnabled = prefs.getBoolean(KEY_SNOWFALL_ENABLED, true),
+            dailyReminderEnabled = prefs.getBoolean(KEY_DAILY_REMINDER_ENABLED, true),
+            dailyReminderHour = prefs.getInt(KEY_DAILY_REMINDER_HOUR, 20),
+            dailyReminderMinute = prefs.getInt(KEY_DAILY_REMINDER_MINUTE, 30),
+            budgetAlertEnabled = prefs.getBoolean(KEY_BUDGET_ALERT_ENABLED, true),
+            recurringAlertEnabled = prefs.getBoolean(KEY_RECURRING_ALERT_ENABLED, true),
+            bankAutoLogEnabled = prefs.getBoolean(KEY_BANK_AUTOLOG_ENABLED, true),
+            aiPersona = AiPersona.fromCode(prefs.getString(KEY_AI_PERSONA, AiPersona.EXPERT.name)),
+            vietQrBankBin = prefs.getString(KEY_VIETQR_BIN, "970436") ?: "970436",
+            vietQrAccountNumber = prefs.getString(KEY_VIETQR_ACCOUNT, "") ?: "",
+            vietQrAccountName = prefs.getString(KEY_VIETQR_NAME, "") ?: "",
         )
     }
 
@@ -176,6 +199,82 @@ class PreferencesManager(
         _state.value = _state.value.copy(christmasMode = enabled)
     }
 
+    fun setSnowfallEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SNOWFALL_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(snowfallEnabled = enabled)
+    }
+
+    fun applyThemePreset(themeMode: AppThemeMode, christmasMode: Boolean, snowfallEnabled: Boolean) {
+        prefs.edit()
+            .putString(KEY_THEME, themeMode.name)
+            .putBoolean(KEY_CHRISTMAS_MODE, christmasMode)
+            .putBoolean(KEY_SNOWFALL_ENABLED, snowfallEnabled)
+            .apply()
+        _state.value = _state.value.copy(
+            themeMode = themeMode,
+            christmasMode = christmasMode,
+            snowfallEnabled = snowfallEnabled,
+        )
+    }
+
+    fun setDailyReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_REMINDER_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(dailyReminderEnabled = enabled)
+    }
+
+    fun setDailyReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        prefs.edit()
+            .putInt(KEY_DAILY_REMINDER_HOUR, h)
+            .putInt(KEY_DAILY_REMINDER_MINUTE, m)
+            .apply()
+        _state.value = _state.value.copy(dailyReminderHour = h, dailyReminderMinute = m)
+    }
+
+    fun setBudgetAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BUDGET_ALERT_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(budgetAlertEnabled = enabled)
+    }
+
+    fun setRecurringAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RECURRING_ALERT_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(recurringAlertEnabled = enabled)
+    }
+
+    fun setBankAutoLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BANK_AUTOLOG_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(bankAutoLogEnabled = enabled)
+    }
+
+    fun setAiPersona(persona: AiPersona) {
+        prefs.edit().putString(KEY_AI_PERSONA, persona.name).apply()
+        _state.value = _state.value.copy(aiPersona = persona)
+    }
+
+    fun saveVietQrProfile(bankBin: String, accountNumber: String, accountName: String) {
+        val cleanBin = bankBin.filter { it.isDigit() }.take(6).ifBlank { "970436" }
+        val cleanAcc = accountNumber.trim().replace(" ", "").take(32)
+        val cleanName = accountName.trim().uppercase().take(40)
+        prefs.edit()
+            .putString(KEY_VIETQR_BIN, cleanBin)
+            .putString(KEY_VIETQR_ACCOUNT, cleanAcc)
+            .putString(KEY_VIETQR_NAME, cleanName)
+            .apply()
+        _state.value = _state.value.copy(
+            vietQrBankBin = cleanBin,
+            vietQrAccountNumber = cleanAcc,
+            vietQrAccountName = cleanName,
+        )
+    }
+
+    fun hasFiredAlertKey(alertKey: String): Boolean =
+        prefs.getBoolean("alert_fired_$alertKey", false)
+
+    fun markAlertKeyFired(alertKey: String) {
+        prefs.edit().putBoolean("alert_fired_$alertKey", true).apply()
+    }
+
     fun toggleHideBalance() {
         _state.value = _state.value.copy(hideBalance = !_state.value.hideBalance)
     }
@@ -226,5 +325,16 @@ class PreferencesManager(
         private const val KEY_PIN_HASH = "app_pin_hash"
         private const val KEY_BIOMETRIC = "app_biometric_enabled"
         private const val KEY_CHRISTMAS_MODE = "christmas_mode"
+        private const val KEY_SNOWFALL_ENABLED = "snowfall_enabled"
+        private const val KEY_DAILY_REMINDER_ENABLED = "daily_reminder_enabled"
+        private const val KEY_DAILY_REMINDER_HOUR = "daily_reminder_hour"
+        private const val KEY_DAILY_REMINDER_MINUTE = "daily_reminder_minute"
+        private const val KEY_BUDGET_ALERT_ENABLED = "budget_alert_enabled"
+        private const val KEY_RECURRING_ALERT_ENABLED = "recurring_alert_enabled"
+        private const val KEY_BANK_AUTOLOG_ENABLED = "bank_autolog_enabled"
+        private const val KEY_AI_PERSONA = "ai_persona"
+        private const val KEY_VIETQR_BIN = "vietqr_bank_bin"
+        private const val KEY_VIETQR_ACCOUNT = "vietqr_account_number"
+        private const val KEY_VIETQR_NAME = "vietqr_account_name"
     }
 }

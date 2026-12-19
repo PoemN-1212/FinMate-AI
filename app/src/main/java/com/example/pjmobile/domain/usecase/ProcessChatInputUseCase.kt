@@ -4,9 +4,9 @@ import com.example.pjmobile.ai.nlp.HybridNlpEngine
 import com.example.pjmobile.ai.nlp.HybridNlpResult
 import com.example.pjmobile.ai.nlp.NlpEngineType
 import com.example.pjmobile.ai.nlp.NlpIntent
+import com.example.pjmobile.ai.slm.FinancialAdvisorOrchestrator
 import com.example.pjmobile.data.repository.FinanceRepository
-import com.example.pjmobile.domain.analytics.FinancialAnalyticsEngine
-import com.example.pjmobile.domain.model.BudgetProgress
+import com.example.pjmobile.domain.model.AiPersona
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.ChatSender
 import com.example.pjmobile.domain.model.Transaction
@@ -34,6 +34,8 @@ class ProcessChatInputUseCase(
     private val hybridNlpEngine: HybridNlpEngine,
     private val financeRepository: FinanceRepository,
     private val queryFinancialSummaryUseCase: QueryFinancialSummaryUseCase,
+    private val advisorOrchestrator: FinancialAdvisorOrchestrator,
+    private val personaProvider: () -> AiPersona = { AiPersona.EXPERT },
 ) {
     suspend operator fun invoke(
         userId: String,
@@ -52,7 +54,13 @@ class ProcessChatInputUseCase(
         val cls = nlp.classification
         val parsed = nlp.parsed
 
-        val engineBadge = buildMetadataBadge(cls.engine, cls.latencyMs, cls.intentConfidence, cls.intent)
+        val engineBadge = buildMetadataBadge(
+            engine = cls.engine,
+            latencyMs = cls.latencyMs,
+            confidence = cls.intentConfidence,
+            intent = cls.intent,
+            isPersonalized = cls.isPersonalized,
+        )
 
         val outcome = when (cls.intent) {
             NlpIntent.LOG_EXPENSE, NlpIntent.LOG_INCOME -> {
@@ -85,18 +93,28 @@ class ProcessChatInputUseCase(
                 )
             }
             NlpIntent.ADVICE_REQUEST -> {
-                val reply = buildFastPathAdvice(userId, nowMs)
-                val badge = "$engineBadge · Phân tích On-Device"
+                val advice = advisorOrchestrator.advise(
+                    userId = userId,
+                    userQuestion = cleanInput,
+                    userMentionedBudgetVnd = parsed.amount,
+                    nowMs = nowMs,
+                )
+                val badge = advice.engineBadge
+                val finalReply = if (!advice.fallbackNote.isNullOrBlank()) {
+                    "${advice.text}\n\n(${advice.fallbackNote})"
+                } else {
+                    advice.text
+                }
                 financeRepository.appendChatMessage(
                     userId = userId,
                     sender = ChatSender.BOT,
-                    text = reply,
+                    text = finalReply,
                     metadata = badge,
                     timestamp = nowMs + 1L,
                 )
                 ChatProcessingOutcome(
                     nlpResult = nlp,
-                    botReply = reply,
+                    botReply = finalReply,
                     metadataBadge = badge,
                 )
             }
@@ -154,12 +172,20 @@ class ProcessChatInputUseCase(
         )
         val walletName = financeRepository.getDefaultWalletName(userId)
 
+        val persona = personaProvider()
         val sb = StringBuilder()
-        val typeTitle = if (isIncome) "Đã ghi Thu nhập" else "Đã ghi Chi tiêu"
+        val typeTitle = when (persona) {
+            AiPersona.EXPERT -> if (isIncome) "Đã ghi Thu nhập" else "Đã ghi Chi tiêu"
+            AiPersona.BESTIE -> if (isIncome) "Ting ting! Đã ghi Thu nhập nha" else "Oke chốt sổ Chi tiêu rồi nè"
+            AiPersona.STRICT_COACH -> if (isIncome) "Ghi nhận Thu nhập (nhớ trích tiết kiệm!)" else "Đã ghi Chi tiêu"
+        }
         sb.append("$typeTitle: ${CurrencyFormatter.formatVnd(savedTx.amount)}\n")
         sb.append("• Danh mục: ${savedTx.category.displayName}\n")
         sb.append("• Ghi chú: ${savedTx.note}\n")
         sb.append("• Ví: $walletName · ${DateTimeUtils.formatDateTime(savedTx.timestamp)}")
+        if (cls.isPersonalized && !cls.matchedPersonalPhrase.isNullOrBlank()) {
+            sb.append("\n• Tự học AI: khớp thói quen \"${cls.matchedPersonalPhrase}\"")
+        }
 
         // Check budget warning immediately if this is an expense with an active monthly budget
         if (!isIncome) {
@@ -174,14 +200,19 @@ class ProcessChatInputUseCase(
                 )
                 val pct = ((monthSpent.toDouble() / budget.limitAmount.toDouble()) * 100.0).toInt()
                 if (monthSpent > budget.limitAmount) {
-                    sb.append(
-                        "\n\n⚠️ Cảnh báo: Mục ${savedTx.category.displayName} tháng ${txYm.month} " +
-                            "đã vượt ngân sách (${CurrencyFormatter.formatVnd(monthSpent)} / ${CurrencyFormatter.formatVnd(budget.limitAmount)} · $pct%).",
-                    )
+                    val overText = when (persona) {
+                        AiPersona.STRICT_COACH -> "\n\n🚨 DỪNG TAY NGAY! Mục ${savedTx.category.displayName} đã vượt ngân sách (${CurrencyFormatter.formatVnd(monthSpent)} / ${CurrencyFormatter.formatVnd(budget.limitAmount)} · $pct%). Phải cắt giảm ngay!"
+                        AiPersona.BESTIE -> "\n\n😅 Úi bạn ơi, mục ${savedTx.category.displayName} hơi lố ngân sách tháng ${txYm.month} rồi đó (${CurrencyFormatter.formatVnd(monthSpent)} / ${CurrencyFormatter.formatVnd(budget.limitAmount)} · $pct%). Kiềm lại chút nha!"
+                        AiPersona.EXPERT -> "\n\n⚠️ Cảnh báo: Mục ${savedTx.category.displayName} tháng ${txYm.month} đã vượt ngân sách (${CurrencyFormatter.formatVnd(monthSpent)} / ${CurrencyFormatter.formatVnd(budget.limitAmount)} · $pct%)."
+                    }
+                    sb.append(overText)
                 } else if (pct >= 80) {
-                    sb.append(
-                        "\n\n💡 Lưu ý: Mục ${savedTx.category.displayName} đã dùng $pct% ngân sách tháng ${txYm.month}.",
-                    )
+                    val nearText = when (persona) {
+                        AiPersona.STRICT_COACH -> "\n\n🔥 Nhắc thẳng: Mục ${savedTx.category.displayName} đã đốt $pct% ngân sách tháng ${txYm.month}. Sắp chạm trần rồi đấy!"
+                        AiPersona.BESTIE -> "\n\n💡 Nhắc nhẹ nè: Mục ${savedTx.category.displayName} đã dùng $pct% ngân sách tháng ${txYm.month} rồi nha!"
+                        AiPersona.EXPERT -> "\n\n💡 Lưu ý: Mục ${savedTx.category.displayName} đã dùng $pct% ngân sách tháng ${txYm.month}."
+                    }
+                    sb.append(nearText)
                 }
             }
         }
@@ -203,75 +234,19 @@ class ProcessChatInputUseCase(
         )
     }
 
-    private suspend fun buildFastPathAdvice(userId: String, nowMs: Long): String {
-        val currentYm = DateTimeUtils.currentYearMonth(nowMs)
-        val bounds = DateTimeUtils.monthBounds(currentYm)
-        val monthIncome = financeRepository.sumByCategoryAndBounds(userId, TransactionType.INCOME, null, bounds)
-        val monthExpense = financeRepository.sumByCategoryAndBounds(userId, TransactionType.EXPENSE, null, bounds)
-        val grouped = financeRepository.groupCategoryTotalsInBounds(userId, TransactionType.EXPENSE, bounds)
-        val budgets = financeRepository.getBudgetsByMonthOnce(userId, currentYm)
-        val spentByCat = grouped.associate { (cat, total, _) -> cat to total }
-        val budgetProgress = budgets.map { b -> BudgetProgress(b, spentByCat[b.category] ?: 0L) }
-
-        val allTxs = financeRepository.getAllTransactionsOnce(userId)
-        val streak = FinancialAnalyticsEngine.computeStreak(allTxs, nowMs)
-        val health = FinancialAnalyticsEngine.computeHealthAndBurnRate(
-            yearMonth = currentYm,
-            monthIncome = monthIncome,
-            monthExpense = monthExpense,
-            budgets = budgetProgress,
-            streakDays = streak.currentStreak,
-            nowMs = nowMs,
-        )
-        val remainingDays = DateTimeUtils.daysRemainingInclusive(currentYm, nowMs)
-
-        val sb = StringBuilder()
-        sb.append("Phân tích nhanh ${currentYm.displayLabel()} (100% số liệu thật từ Room DB):\n")
-        sb.append("• Điểm sức khỏe tài chính: ${health.score}/100 (${health.grade})\n")
-        sb.append("• Tổng thu: ${CurrencyFormatter.formatVnd(monthIncome)} · Tổng chi: ${CurrencyFormatter.formatVnd(monthExpense)}\n")
-        sb.append("• Tốc độ chi trung bình: ${CurrencyFormatter.formatVnd(health.avgDailyExpense)}/ngày")
-
-        if (grouped.isNotEmpty()) {
-            sb.append("\n\nKhoản chi lớn nhất cần chú ý:")
-            grouped.take(3).forEachIndexed { idx, (cat, total, count) ->
-                val pct = if (monthExpense > 0L) ((total * 100L) / monthExpense).toInt() else 0
-                sb.append("\n${idx + 1}. ${cat.displayName}: ${CurrencyFormatter.formatVnd(total)} ($pct% · $count GD)")
-            }
-        }
-
-        val overBudgets = budgetProgress.filter { it.spentAmount > it.budget.limitAmount }
-        if (overBudgets.isNotEmpty()) {
-            sb.append("\n\n⚠️ Danh mục đã vượt ngân sách:")
-            overBudgets.forEach { bp ->
-                sb.append("\n• ${bp.budget.category.displayName}: vượt ${CurrencyFormatter.formatVnd(bp.spentAmount - bp.budget.limitAmount)}")
-            }
-        }
-
-        if (health.safeToSpendPerDay > 0L) {
-            sb.append(
-                "\n\nGợi ý tiết kiệm cho $remainingDays ngày còn lại:\n" +
-                    "• Nên giữ mức chi tối đa khoảng ${CurrencyFormatter.formatVnd(health.safeToSpendPerDay)}/ngày để đảm bảo cân đối tháng ${currentYm.month}.",
-            )
-        } else if (monthExpense == 0L && monthIncome == 0L) {
-            sb.append("\n\nChưa có đủ giao dịch trong tháng ${currentYm.month}. Hãy ghi thêm vài khoản thu/chi để mình lập kế hoạch tiết kiệm sát hơn nhé!")
-        } else {
-            sb.append("\n\nGợi ý: Mức chi hiện đang chạm/vượt ngưỡng an toàn — nên tạm cắt giảm nhóm giải trí và mua sắm không thiết yếu trong $remainingDays ngày tới.")
-        }
-
-        return sb.toString()
-    }
-
     private fun buildMetadataBadge(
         engine: NlpEngineType,
         latencyMs: Float,
         confidence: Float,
         intent: NlpIntent,
+        isPersonalized: Boolean,
     ): String {
         val msStr = String.format(Locale.US, "%.1f ms", latencyMs.coerceAtLeast(0.1f))
         val pct = (confidence * 100f).toInt().coerceIn(0, 100)
+        val personalTag = if (isPersonalized) " · Tự học" else ""
         return when (engine) {
-            NlpEngineType.TFLITE -> "${engine.shortLabel} · $msStr · $pct% · ${intent.displayName}"
-            NlpEngineType.KEYWORD_FALLBACK -> "${engine.shortLabel} · $msStr · ${intent.displayName}"
+            NlpEngineType.TFLITE -> "${engine.shortLabel}$personalTag · $msStr · $pct% · ${intent.displayName}"
+            NlpEngineType.KEYWORD_FALLBACK -> "${engine.shortLabel}$personalTag · $msStr · ${intent.displayName}"
         }
     }
 }

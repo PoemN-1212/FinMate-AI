@@ -27,6 +27,8 @@ data class NlpClassificationResult(
     val latencyMs: Float,
     val engine: NlpEngineType,
     val hasExplicitCategoryMention: Boolean,
+    val isPersonalized: Boolean = false,
+    val matchedPersonalPhrase: String? = null,
 )
 
 data class HybridNlpResult(

@@ -1,10 +1,10 @@
 # Báo cáo Tiến độ & Lộ trình Phát triển — FINMATE AI
 
-> **Ngày cập nhật:** 19/12/2026  
+> **Ngày cập nhật:** 20/12/2026  
 > **Repository GitHub:** https://github.com/PoemN-1212/FinMate-AI.git  
-> **Nhánh hiện tại / Commit:** `main` · `901c34a`  
+> **Nhánh hiện tại:** `feat/phase3-ocr-and-tflite` (đang sẵn sàng commit & merge `main`)  
 > **Supabase Project:** `finmate-ai` (`https://xjsthfvrauvkfkxcxpma.supabase.co`)  
-> **Quy mô mã nguồn:** 101 file được theo dõi (trong đó 51 file Kotlin `.kt`)
+> **Quy mô mã nguồn:** 80 file Kotlin chính + 8 file Unit Test (**78/78 tests pass**), Room DB v5
 
 ---
 
@@ -13,25 +13,27 @@
 ```mermaid
 flowchart LR
     W1["Đợt 1: Nền tảng & App chuẩn — 100%"]
-    W2["Đợt 2: Edge AI Fast Path & Kaggle KD — 95% (chờ chạy Kaggle)"]
-    W3["Đợt 3: Offline OCR & Storage — 0%"]
-    W4["Đợt 4: Local SLM On-Device RAG — 0%"]
-    W5["Đợt 5: Benchmark & Bảo vệ đồ án — 0%"]
+    W2["Đợt 2: Edge AI Fast Path & Kaggle KD — 100%"]
+    W3["Đợt 3: Offline OCR & Storage — 100%"]
+    W4["Đợt 4: Local SLM On-Device RAG — 100%"]
+    W5["Đợt 5 & 6: R8 Release & App thật — 100%"]
+    W7["Đợt 7: Tính năng khác biệt & AI Goal Coach — 100%"]
 
-    W1 --> W2 --> W3 --> W4 --> W5
+    W1 --> W2 --> W3 --> W4 --> W5 --> W7
 ```
 
 | Hạng mục | Trạng thái | Tỷ lệ | Ghi chú |
 | :--- | :--- | :---: | :--- |
 | Môi trường dev, CLI, SDK, AVD, GitHub | Hoàn thành | 100% | Đã push `main` (`901c34a`) |
-| Logo & Adaptive Icons | Hoàn thành | 100% | Đủ 5 mật độ + bản 1024px cho slide |
-| Supabase Cloud (DB + RLS + RBAC + Storage) | Hoàn thành | 100% | Đã chạy SQL & tắt Confirm email |
-| Đợt 1A — Offline-First Room + Sync + Auth + Admin | Hoàn thành | 100% | Build xanh, 0 warning, 9/9 unit tests |
+| Logo Ngọc Trai (Pearl Snowflake Wallet) & Adaptive Icons | Hoàn thành | 100% | Viên ngọc trai xà cừ khắc bông tuyết nằm giữa chiếc ví trắng đội mũ Noel; đủ 5 mật độ + 1024px |
+| Supabase Cloud (DB + RLS + RBAC + Storage + Fix `PGRST102`) | Hoàn thành | 100% | Đã vá lỗi đồng bộ `serializeNulls()`, auto-sync realtime (~700ms), `002_phase6_debts_and_personal_nlp.sql` |
+| Đợt 1A — Offline-First Room + Sync + Auth + Admin | Hoàn thành | 100% | Build xanh, 0 warning |
 | Đợt 1B — Đa ví, Goals, Recurring, Calendar, PIN, Analytics | Hoàn thành | 100% | Đã verify đăng nhập & sync trên máy ảo |
-| Đợt 2 — Fast-Path NLP (`TextCNN` + Regex + Voice + Kaggle) | Đã code xong 100% | 95% | 47/47 unit tests pass; chỉ còn chạy `ml/finmate_kd_train.ipynb` trên Kaggle để lấy `.tflite` + `vocab.json` |
-| Đợt 3 — Offline Receipt OCR (CameraX + ML Kit + Storage) | Chưa bắt đầu | 0% | Đã có khung `ScanScreen` & bucket `receipts` |
-| Đợt 4 — Slow-Path Local SLM (MediaPipe + On-Device RAG) | Chưa bắt đầu | 0% | Tùy chọn nâng cao (đọc model ngoài) |
-| Đợt 5 — Kiểm thử, Benchmark & Slide thuyết trình | Chưa bắt đầu | 0% | Đo Macro-F1 / MB / ms + Airplane Mode |
+| Đợt 2 — Fast-Path NLP (`TextCNN` + Regex + Voice + Kaggle) | Hoàn thành | 100% | `finmate_textcnn.tflite` (`1.30 MB`, Intent F1 `0.9762`, Category F1 `0.8826`, `3.5–6.4 ms` Android) |
+| Đợt 3 — Offline Receipt OCR + **Line-Item OCR tách từng món** | Hoàn thành | 100% | CameraX + ML Kit v2 Bundled + `ReceiptParser` tách từng món & cho chọn lưu gộp hoặc tách lưu N giao dịch |
+| Đợt 4 — Slow-Path Local SLM (MediaPipe + On-Device RAG) | Hoàn thành | 100% | MediaPipe `tasks-genai:0.10.27` + On-Device RAG JSON + SAF nạp/gỡ model ngoài + Fallback 0% bịa số |
+| Đợt 5 & 6 — Nâng cấp chuẩn App thương mại + Edge AI tự học | Hoàn thành | 100% | R8 Release, **On-Device Personalization**, **Sổ Nợ & Split Bill**, **Notifications + WorkManager**, **Xuất PDF tháng**, **Home Screen Widget**, **Chuyển giao diện Noel/Sáng/Tối** |
+| Đợt 7 — Tính năng khác biệt thị trường & **AI Goal Coach** | Hoàn thành | 100% | **Zero-Tap Bank Auto-Logging** (`NotificationListenerService` + 4 nút giả lập), **VietQR Offline EMVCo/Napas 247**, **Share-to-Log ảnh bill**, **Radar Hành vi (Heatmap 7×4, Latte Factor, Mood Tag, Ngày 0 Đồng 28 ngày)**, **3 Tính cách AI**, **AI Lộ trình Mục tiêu (Goal Coach)** |
 
 ---
 
@@ -165,7 +167,7 @@ Từ 3 phương án (SQLite thuần → MySQL/XAMPP thuần → **Offline-First 
 | :--- | :--- | :--- |
 | `W5-01` | Dọn dẹp nhỏ: xóa file thừa `app/src/main/res/xml/network_security_config.xml`, kiểm tra `isMinifyEnabled = true` cho bản release APK + keep rules cho Gson/TFLite/ML Kit | Giảm dung lượng APK release đáng kể |
 | `W5-02` | Kiểm thử end-to-end toàn bộ checklist tay (Airplane Mode sync, Admin Console 2 user, Quên mật khẩu RPC, PIN/Biometric, CSV, chuyển ví, định kỳ) | Đính kèm ảnh chụp màn hình vào báo cáo |
-| `W5-03` | Chạy benchmark thực nghiệm trên cùng tập Test tiếng Việt & trên điện thoại Android thật: so sánh **(1) `PhoBERT-base` Teacher (~540 MB)** vs **(2) `TextCNN` không KD (~3 MB)** vs **(3) `TextCNN` + KD (~3 MB)** theo **Macro-F1**, **Size (MB)**, **Latency (ms)** | Bảng số liệu + biểu đồ cho Slide Kết quả |
+| `W5-03` | Chạy benchmark thực nghiệm trên cùng tập Test tiếng Việt & trên điện thoại Android thật: so sánh **(1) Teacher `XLM-RoBERTa-base` (`1,060.69 MB`, `88.22 ms`, Intent F1 `0.9675`, Category F1 `0.8666`)** vs **(2) `TextCNN` train chay (`1.30 MB`, Intent F1 `0.9237`, Category F1 `0.8641`)** vs **(3) `TextCNN` + Semi-Supervised KD 20k không nhãn (`1.30 MB`, `0.19 ms` CPU / `6.4 ms` Android Emulator, Intent F1 `0.9762`, Category F1 `0.8826`)** | Đã lưu `docs/benchmark_results.csv` & `docs/kd_comparison_chart.png` — sẵn sàng chèn Slide Kết quả! |
 | `W5-04` | Demo thực tế **bật Airplane Mode** trên điện thoại Android thật: quay video backup 3 luồng (Chat ghi tiêu, Quét hóa đơn, Hỏi thống kê/Tư vấn) + đồng bộ lại lên Supabase khi bật Wi-Fi | Tránh rủi ro mạng/máy chiếu lúc bảo vệ |
 | `W5-05` | Chạy kiểm tra Supabase Security & Performance Advisors trong Dashboard, hoàn thiện slide & báo cáo WORD/LaTeX | Không còn cảnh báo RLS critical |
 

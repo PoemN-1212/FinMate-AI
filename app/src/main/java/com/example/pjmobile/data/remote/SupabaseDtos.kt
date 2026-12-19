@@ -2,6 +2,8 @@ package com.example.pjmobile.data.remote
 
 import com.example.pjmobile.data.local.entity.BudgetEntity
 import com.example.pjmobile.data.local.entity.ChatMessageEntity
+import com.example.pjmobile.data.local.entity.DebtEntity
+import com.example.pjmobile.data.local.entity.NlpCorrectionEntity
 import com.example.pjmobile.data.local.entity.RecurringRuleEntity
 import com.example.pjmobile.data.local.entity.SavingGoalEntity
 import com.example.pjmobile.data.local.entity.TransactionEntity
@@ -385,6 +387,99 @@ data class ChatMessageSyncDto(
             linkedTransactionId = e.linkedTransactionId,
             metadata = e.metadata,
             timestamp = e.timestamp,
+            updatedAt = e.updatedAt,
+            deletedAt = e.deletedAt,
+        )
+    }
+}
+
+data class DebtSyncDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("user_id") val userId: String,
+    @SerializedName("person_name") val personName: String,
+    @SerializedName("amount") val amount: Long,
+    @SerializedName("type") val type: String,
+    @SerializedName("note") val note: String,
+    @SerializedName("group_title") val groupTitle: String?,
+    @SerializedName("due_date") val dueDate: Long?,
+    @SerializedName("is_settled") val isSettled: Boolean,
+    @SerializedName("settled_at") val settledAt: Long?,
+    @SerializedName("linked_transaction_id") val linkedTransactionId: String?,
+    @SerializedName("created_at") val createdAt: Long,
+    @SerializedName("updated_at") val updatedAt: Long,
+    @SerializedName("deleted_at") val deletedAt: Long?,
+) {
+    fun toEntity() = DebtEntity(
+        id = id,
+        userId = userId,
+        personName = personName,
+        amount = amount,
+        type = type,
+        note = note,
+        groupTitle = groupTitle,
+        dueDate = dueDate,
+        isSettled = isSettled,
+        settledAt = settledAt,
+        linkedTransactionId = linkedTransactionId,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+        syncStatus = SyncStatus.SYNCED.name,
+    )
+
+    companion object {
+        fun fromEntity(e: DebtEntity) = DebtSyncDto(
+            id = e.id,
+            userId = e.userId,
+            personName = e.personName,
+            amount = e.amount,
+            type = e.type,
+            note = e.note,
+            groupTitle = e.groupTitle,
+            dueDate = e.dueDate,
+            isSettled = e.isSettled,
+            settledAt = e.settledAt,
+            linkedTransactionId = e.linkedTransactionId,
+            createdAt = e.createdAt,
+            updatedAt = e.updatedAt,
+            deletedAt = e.deletedAt,
+        )
+    }
+}
+
+data class NlpCorrectionSyncDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("user_id") val userId: String,
+    @SerializedName("normalized_phrase") val normalizedPhrase: String,
+    @SerializedName("display_phrase") val displayPhrase: String,
+    @SerializedName("intent") val intent: String,
+    @SerializedName("category") val category: String,
+    @SerializedName("hit_count") val hitCount: Int,
+    @SerializedName("updated_at") val updatedAt: Long,
+    @SerializedName("deleted_at") val deletedAt: Long?,
+) {
+    fun toEntity() = NlpCorrectionEntity(
+        id = id,
+        userId = userId,
+        normalizedPhrase = normalizedPhrase,
+        displayPhrase = displayPhrase,
+        intent = intent,
+        category = category,
+        hitCount = hitCount,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+        syncStatus = SyncStatus.SYNCED.name,
+    )
+
+    companion object {
+        fun fromEntity(e: NlpCorrectionEntity) = NlpCorrectionSyncDto(
+            id = e.id,
+            userId = e.userId,
+            normalizedPhrase = e.normalizedPhrase,
+            displayPhrase = e.displayPhrase,
+            intent = e.intent,
+            category = e.category,
+            hitCount = e.hitCount,
             updatedAt = e.updatedAt,
             deletedAt = e.deletedAt,
         )

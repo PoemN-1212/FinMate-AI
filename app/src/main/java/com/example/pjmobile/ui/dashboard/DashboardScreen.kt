@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -42,6 +44,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +60,7 @@ import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.Transaction
 import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.ui.auth.FinMateBrandLogo
+import com.example.pjmobile.ui.components.BehavioralInsightsSheet
 import com.example.pjmobile.ui.components.BudgetProgressCard
 import com.example.pjmobile.ui.components.CategoryDonutChart
 import com.example.pjmobile.ui.components.ChristmasLightsGarland
@@ -83,11 +90,15 @@ fun DashboardScreen(
     onSeeAllTransactions: () -> Unit,
     onSeeBudgets: () -> Unit,
     onSeePlanning: () -> Unit,
+    onSeeDebts: () -> Unit = {},
+    openLendTotal: Long = 0L,
+    openBorrowTotal: Long = 0L,
     onAddTransaction: () -> Unit,
     onOpenChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ext = FinMateThemeDefaults.colors
+    var showInsightsSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -432,6 +443,73 @@ fun DashboardScreen(
             }
         }
 
+        // Behavioral Money Leaks Radar + Heatmap + No-Spend Challenge Card
+        item(key = "behavioral_radar") {
+            FinMateCard(onClick = { showInsightsSheet = true }, contentPadding = 14.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(ext.incomeContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Psychology, null, tint = ext.income, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Radar Hành vi & Ngày 0 Đồng", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = state.moneyLeaksReport.items.firstOrNull()?.let {
+                                    "${it.emoji} ${it.title}: ${CurrencyFormatter.formatCompact(it.monthlyTotal)}/tháng · Chạm xem Heatmap"
+                                } ?: state.heatmapReport.insightText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(shape = RoundedCornerShape(50), color = ext.incomeContainer) {
+                        Text(
+                            text = "${state.noSpendReport.noSpendDaysCount}/28d",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = ext.income,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Open Debts & Split Bill shortcut (visible when any debt is open)
+        if (openLendTotal > 0L || openBorrowTotal > 0L) {
+            item(key = "debt_banner") {
+                FinMateCard(onClick = onSeeDebts, contentPadding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Handshake, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sổ nợ & Chia tiền nhóm", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Họ nợ: ${CurrencyFormatter.formatCompact(openLendTotal)} · Mình nợ: ${CurrencyFormatter.formatCompact(openBorrowTotal)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Donut chart
         item(key = "donut_chart") {
             FinMateCard {
@@ -521,6 +599,18 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+
+    if (showInsightsSheet) {
+        BehavioralInsightsSheet(
+            heatmap = state.heatmapReport,
+            moneyLeaks = state.moneyLeaksReport,
+            moodReport = state.moodReport,
+            noSpendReport = state.noSpendReport,
+            masked = masked,
+            onGoToGoals = onSeePlanning,
+            onDismiss = { showInsightsSheet = false },
+        )
     }
 }
 

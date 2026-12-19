@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.pjmobile.data.local.entity.BudgetEntity
 import com.example.pjmobile.data.local.entity.ChatMessageEntity
+import com.example.pjmobile.data.local.entity.DebtEntity
+import com.example.pjmobile.data.local.entity.NlpCorrectionEntity
 import com.example.pjmobile.data.local.entity.RecurringRuleEntity
 import com.example.pjmobile.data.local.entity.SavingGoalEntity
 import com.example.pjmobile.data.local.entity.TransactionEntity
@@ -163,6 +165,9 @@ interface SavingGoalDao {
     @Query("SELECT * FROM saving_goals WHERE userId = :userId AND deletedAt IS NULL ORDER BY completed ASC, createdAt DESC")
     fun observeActive(userId: String): Flow<List<SavingGoalEntity>>
 
+    @Query("SELECT * FROM saving_goals WHERE userId = :userId AND deletedAt IS NULL ORDER BY completed ASC, createdAt DESC")
+    suspend fun getActiveOnce(userId: String): List<SavingGoalEntity>
+
     @Query("SELECT * FROM saving_goals WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): SavingGoalEntity?
 
@@ -239,5 +244,71 @@ interface ChatMessageDao {
     fun observePendingCount(userId: String): Flow<Int>
 
     @Query("UPDATE chat_messages SET deletedAt = :nowMs, updatedAt = :nowMs, syncStatus = 'PENDING' WHERE userId = :userId AND deletedAt IS NULL")
+    suspend fun softDeleteAll(userId: String, nowMs: Long)
+}
+
+@Dao
+interface NlpCorrectionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: NlpCorrectionEntity)
+
+    @Query("SELECT * FROM nlp_corrections WHERE userId = :userId AND deletedAt IS NULL ORDER BY hitCount DESC, updatedAt DESC")
+    fun observeAll(userId: String): Flow<List<NlpCorrectionEntity>>
+
+    @Query("SELECT * FROM nlp_corrections WHERE userId = :userId AND deletedAt IS NULL ORDER BY hitCount DESC, updatedAt DESC")
+    suspend fun getAllOnce(userId: String): List<NlpCorrectionEntity>
+
+    @Query("SELECT * FROM nlp_corrections WHERE userId = :userId AND normalizedPhrase = :phrase AND deletedAt IS NULL LIMIT 1")
+    suspend fun findExact(userId: String, phrase: String): NlpCorrectionEntity?
+
+    @Query("SELECT * FROM nlp_corrections WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): NlpCorrectionEntity?
+
+    @Query("UPDATE nlp_corrections SET hitCount = hitCount + 1, updatedAt = :nowMs, syncStatus = 'PENDING' WHERE id = :id")
+    suspend fun incrementHit(id: String, nowMs: Long)
+
+    @Query("UPDATE nlp_corrections SET deletedAt = :nowMs, updatedAt = :nowMs, syncStatus = 'PENDING' WHERE id = :id")
+    suspend fun softDeleteById(id: String, nowMs: Long)
+
+    @Query("UPDATE nlp_corrections SET deletedAt = :nowMs, updatedAt = :nowMs, syncStatus = 'PENDING' WHERE userId = :userId AND deletedAt IS NULL")
+    suspend fun softDeleteAllForUser(userId: String, nowMs: Long)
+
+    @Query("SELECT * FROM nlp_corrections WHERE userId = :userId AND syncStatus != 'SYNCED'")
+    suspend fun getPendingSync(userId: String): List<NlpCorrectionEntity>
+
+    @Query("UPDATE nlp_corrections SET syncStatus = :status WHERE id IN (:ids)")
+    suspend fun markSyncStatus(ids: List<String>, status: String)
+
+    @Query("SELECT COUNT(*) FROM nlp_corrections WHERE userId = :userId AND syncStatus != 'SYNCED'")
+    fun observePendingCount(userId: String): Flow<Int>
+}
+
+@Dao
+interface DebtDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: DebtEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<DebtEntity>)
+
+    @Query("SELECT * FROM debts WHERE userId = :userId AND deletedAt IS NULL ORDER BY isSettled ASC, createdAt DESC")
+    fun observeActive(userId: String): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts WHERE userId = :userId AND deletedAt IS NULL ORDER BY isSettled ASC, createdAt DESC")
+    suspend fun getActiveOnce(userId: String): List<DebtEntity>
+
+    @Query("SELECT * FROM debts WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): DebtEntity?
+
+    @Query("SELECT * FROM debts WHERE userId = :userId AND syncStatus != 'SYNCED'")
+    suspend fun getPendingSync(userId: String): List<DebtEntity>
+
+    @Query("UPDATE debts SET syncStatus = :status WHERE id IN (:ids)")
+    suspend fun markSyncStatus(ids: List<String>, status: String)
+
+    @Query("SELECT COUNT(*) FROM debts WHERE userId = :userId AND syncStatus != 'SYNCED'")
+    fun observePendingCount(userId: String): Flow<Int>
+
+    @Query("UPDATE debts SET deletedAt = :nowMs, updatedAt = :nowMs, syncStatus = 'PENDING' WHERE userId = :userId AND deletedAt IS NULL")
     suspend fun softDeleteAll(userId: String, nowMs: Long)
 }

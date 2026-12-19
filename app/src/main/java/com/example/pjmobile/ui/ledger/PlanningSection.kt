@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Payments
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.domain.analytics.GoalCoachPlan
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.RecurringFrequency
 import com.example.pjmobile.domain.model.RecurringRule
@@ -68,6 +71,7 @@ import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.domain.util.DateTimeUtils
 import com.example.pjmobile.ui.components.EmptyStateView
 import com.example.pjmobile.ui.components.FinMateCard
+import com.example.pjmobile.ui.components.GoalCoachSheet
 import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 
 fun WalletType.icon(): ImageVector = when (this) {
@@ -93,6 +97,7 @@ fun PlanningSection(
     onToggleRecurring: (String, Boolean) -> Unit,
     onDeleteRecurring: (String) -> Unit,
     onRunRecurringNow: () -> Unit,
+    onAskAiGoalAdvice: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ext = FinMateThemeDefaults.colors
@@ -102,6 +107,7 @@ fun PlanningSection(
     var editingGoal by remember { mutableStateOf<SavingGoal?>(null) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var contributingGoal by remember { mutableStateOf<SavingGoal?>(null) }
+    var coachingPlan by remember { mutableStateOf<GoalCoachPlan?>(null) }
 
     var editingRule by remember { mutableStateOf<RecurringRule?>(null) }
     var showRuleDialog by remember { mutableStateOf(false) }
@@ -225,21 +231,44 @@ fun PlanningSection(
                         drawStopIndicator = {},
                     )
                     Spacer(Modifier.height(10.dp))
+                    val coachPlan = state.goalCoachPlans[goal.id]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        val deadlineText = goal.deadlineTimestamp?.let { "Hạn: ${DateTimeUtils.formatFullDate(it)}" }
-                            ?: "Còn ${CurrencyFormatter.formatVnd(goal.remainingAmount, masked)}"
-                        Text(deadlineText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!goal.completed) {
-                            OutlinedButton(
-                                onClick = { contributingGoal = goal },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            ) {
-                                Text("+ Nạp tiền", style = MaterialTheme.typography.labelMedium)
+                        Column(modifier = Modifier.weight(1f)) {
+                            val deadlineText = goal.deadlineTimestamp?.let { "Hạn: ${DateTimeUtils.formatFullDate(it)}" }
+                                ?: "Còn ${CurrencyFormatter.formatVnd(goal.remainingAmount, masked)}"
+                            Text(deadlineText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (coachPlan != null && !goal.completed && coachPlan.requiredPerDay > 0L) {
+                                Text(
+                                    text = "AI Coach: ~${CurrencyFormatter.formatCompact(coachPlan.requiredPerDay)}/ngày · ${coachPlan.status.badgeLabel}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ext.aiAccent,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (coachPlan != null) {
+                                OutlinedButton(
+                                    onClick = { coachingPlan = coachPlan },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(14.dp), tint = ext.aiAccent)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("AI Lộ trình", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            if (!goal.completed) {
+                                OutlinedButton(
+                                    onClick = { contributingGoal = goal },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text("+ Nạp", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
@@ -350,6 +379,16 @@ fun PlanningSection(
             onDelete = { id -> onDeleteRecurring(id); showRuleDialog = false },
         )
     }
+
+    coachingPlan?.let { plan ->
+        GoalCoachSheet(
+            plan = plan,
+            masked = masked,
+            onContributeNow = { contributingGoal = plan.goal },
+            onAskAiDeepDive = onAskAiGoalAdvice,
+            onDismiss = { coachingPlan = null },
+        )
+    }
 }
 
 @Composable
@@ -455,6 +494,7 @@ private fun GoalEditDialog(
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
     var target by remember(initial) { mutableStateOf(initial?.targetAmount?.toString() ?: "") }
     var current by remember(initial) { mutableStateOf(initial?.currentAmount?.toString() ?: "0") }
+    var deadlineMonths by remember(initial) { mutableStateOf<Int?>(if (initial == null) 3 else null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -491,6 +531,18 @@ private fun GoalEditDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Hạn hoàn thành (cho AI Goal Coach)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1 to "1T", 3 to "3T", 6 to "6T", 12 to "1 năm").forEach { (m, label) ->
+                            FilterChip(
+                                selected = deadlineMonths == m,
+                                onClick = { deadlineMonths = if (deadlineMonths == m) null else m },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -498,13 +550,16 @@ private fun GoalEditDialog(
                 onClick = {
                     val t = CurrencyFormatter.parseDigits(target) ?: return@TextButton
                     if (name.trim().isEmpty()) return@TextButton
+                    val resolvedDeadline = deadlineMonths?.let { months ->
+                        java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, months) }.timeInMillis
+                    } ?: initial?.deadlineTimestamp
                     onSave(
                         SavingGoal(
                             id = initial?.id ?: newUuid(),
                             name = name.trim(),
                             targetAmount = t,
                             currentAmount = current.toLongOrNull() ?: 0L,
-                            deadlineTimestamp = initial?.deadlineTimestamp,
+                            deadlineTimestamp = resolvedDeadline,
                             colorHex = initial?.colorHex ?: "#0F766E",
                         ),
                     )

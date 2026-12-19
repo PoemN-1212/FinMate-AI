@@ -30,6 +30,7 @@ data class Transaction(
     val walletId: String? = null,
     val toWalletId: String? = null,
     val receiptUrl: String? = null,
+    val mood: TransactionMood? = null,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
 )
 
@@ -142,4 +143,31 @@ data class MonthlyTotal(
 data class TimeBounds(
     val startMs: Long,
     val endMs: Long,
+)
+
+data class DebtRecord(
+    val id: String = newUuid(),
+    val personName: String,
+    val amount: Long,
+    val type: DebtType,
+    val note: String = "",
+    val groupTitle: String? = null,
+    val dueDate: Long? = null,
+    val isSettled: Boolean = false,
+    val settledAt: Long? = null,
+    val linkedTransactionId: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val isOverdue: Boolean
+        get() = !isSettled && dueDate != null && dueDate < System.currentTimeMillis()
+}
+
+data class PersonalNlpRule(
+    val id: String = newUuid(),
+    val normalizedPhrase: String,
+    val displayPhrase: String,
+    val intent: String,
+    val category: Category,
+    val hitCount: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis(),
 )

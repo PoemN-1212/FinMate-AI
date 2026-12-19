@@ -117,6 +117,12 @@ fun TransactionItemRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 SourceBadge(source = transaction.source)
+                transaction.mood?.let { m ->
+                    Text(
+                        text = m.emoji,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -149,6 +155,8 @@ fun SourceBadge(
         TransactionSource.OCR -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
         TransactionSource.RECURRING -> ext.warningContainer to ext.warning
         TransactionSource.GOAL -> ext.incomeContainer to ext.income
+        TransactionSource.DEBT -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
+        TransactionSource.AUTO_BANK -> ext.aiAccentContainer to ext.aiAccent
     }
     Box(
         modifier = modifier

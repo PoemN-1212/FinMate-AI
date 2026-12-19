@@ -5,11 +5,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.pjmobile.data.local.PreferencesManager
 import com.example.pjmobile.data.repository.FinanceRepository
+import com.example.pjmobile.data.repository.SplitBillParticipant
 import com.example.pjmobile.di.AppContainer
+import com.example.pjmobile.domain.analytics.BehavioralCoachEngine
+import com.example.pjmobile.domain.analytics.GoalCoachPlan
 import com.example.pjmobile.domain.model.BudgetProgress
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.DailyTransactionGroup
+import com.example.pjmobile.domain.model.DebtRecord
+import com.example.pjmobile.domain.model.DebtType
 import com.example.pjmobile.domain.model.RecurringRule
 import com.example.pjmobile.domain.model.SavingGoal
 import com.example.pjmobile.domain.model.Transaction
@@ -77,14 +83,29 @@ data class BudgetUiState(
 data class PlanningUiState(
     val wallets: List<WalletWithBalance> = emptyList(),
     val goals: List<SavingGoal> = emptyList(),
+    val goalCoachPlans: Map<String, GoalCoachPlan> = emptyMap(),
     val recurringRules: List<RecurringRule> = emptyList(),
 )
+
+data class DebtUiState(
+    val debts: List<DebtRecord> = emptyList(),
+) {
+    val totalOwedToMe: Long
+        get() = debts.filter { !it.isSettled && it.type == DebtType.LEND }.sumOf { it.amount }
+    val totalIOwe: Long
+        get() = debts.filter { !it.isSettled && it.type == DebtType.BORROW }.sumOf { it.amount }
+    val openLendCount: Int
+        get() = debts.count { !it.isSettled && it.type == DebtType.LEND }
+    val openBorrowCount: Int
+        get() = debts.count { !it.isSettled && it.type == DebtType.BORROW }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModel(
     private val userIdFlow: StateFlow<String?>,
     private val selectedMonthFlow: StateFlow<YearMonthKey>,
     private val financeRepository: FinanceRepository,
+    private val preferencesManager: PreferencesManager,
 ) : ViewModel() {
 
     private val _filter = MutableStateFlow(HistoryFilter())
@@ -119,8 +140,8 @@ class LedgerViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetUiState())
 
-    val planningState: StateFlow<PlanningUiState> = userIdFlow
-        .flatMapLatest { uid ->
+    val planningState: StateFlow<PlanningUiState> = combine(userIdFlow, selectedMonthFlow) { u, m -> u to m }
+        .flatMapLatest { (uid, ym) ->
             if (uid == null) {
                 flowOf(PlanningUiState())
             } else {
@@ -128,12 +149,36 @@ class LedgerViewModel(
                     financeRepository.observeWalletsWithBalance(uid),
                     financeRepository.observeSavingGoals(uid),
                     financeRepository.observeRecurringRules(uid),
-                ) { wallets, goals, rules ->
-                    PlanningUiState(wallets, goals, rules)
+                    financeRepository.observeAllTransactions(uid),
+                    preferencesManager.state,
+                ) { wallets, goals, rules, allTxs, prefs ->
+                    val bounds = DateTimeUtils.monthBounds(ym)
+                    val monthTxs = allTxs.filter { it.timestamp in bounds.startMs until bounds.endMs }
+                    val plans = goals.associate { g ->
+                        g.id to BehavioralCoachEngine.buildGoalCoachPlan(
+                            goal = g,
+                            allTransactions = allTxs,
+                            monthTransactions = monthTxs,
+                            persona = prefs.aiPersona,
+                        )
+                    }
+                    PlanningUiState(
+                        wallets = wallets,
+                        goals = goals,
+                        goalCoachPlans = plans,
+                        recurringRules = rules,
+                    )
                 }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanningUiState())
+
+    val debtState: StateFlow<DebtUiState> = userIdFlow
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(DebtUiState())
+            else financeRepository.observeDebts(uid).map { DebtUiState(it) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DebtUiState())
 
     fun updateQuery(query: String) {
         _filter.value = _filter.value.copy(query = query)
@@ -251,6 +296,62 @@ class LedgerViewModel(
         }
     }
 
+    fun saveDebt(debt: DebtRecord, onDone: () -> Unit) {
+        val uid = userIdFlow.value ?: return
+        viewModelScope.launch {
+            financeRepository.saveDebt(uid, debt)
+            onDone()
+        }
+    }
+
+    fun settleDebt(debtId: String, recordTx: Boolean, walletId: String?, onDone: () -> Unit) {
+        val uid = userIdFlow.value ?: return
+        viewModelScope.launch {
+            financeRepository.settleDebt(uid, debtId, recordTx, walletId)
+            onDone()
+        }
+    }
+
+    fun reopenDebt(debtId: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            financeRepository.reopenDebt(debtId)
+            onDone()
+        }
+    }
+
+    fun deleteDebt(debtId: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            financeRepository.deleteDebt(debtId)
+            onDone()
+        }
+    }
+
+    fun createSplitBill(
+        title: String,
+        paidByMe: Boolean,
+        participants: List<SplitBillParticipant>,
+        myShareAmount: Long,
+        logMyShareAsExpense: Boolean,
+        category: Category,
+        walletId: String?,
+        onDone: (Int) -> Unit,
+    ) {
+        val uid = userIdFlow.value ?: return
+        viewModelScope.launch {
+            val created = financeRepository.createSplitBill(
+                userId = uid,
+                billTitle = title,
+                paidByMe = paidByMe,
+                participants = participants,
+                myShareAmount = myShareAmount,
+                logMyShareAsExpense = logMyShareAsExpense,
+                category = category,
+                walletId = walletId,
+            )
+            onDone(created)
+        }
+    }
+
     private fun buildHistoryState(
         ym: YearMonthKey,
         all: List<Transaction>,
@@ -322,6 +423,7 @@ class LedgerViewModel(
                     userIdFlow = userIdFlow,
                     selectedMonthFlow = selectedMonthFlow,
                     financeRepository = container.financeRepository,
+                    preferencesManager = container.preferencesManager,
                 )
             }
         }

@@ -7,11 +7,15 @@ import com.example.pjmobile.domain.model.Budget
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.ChatMessage
 import com.example.pjmobile.domain.model.ChatSender
+import com.example.pjmobile.domain.model.DebtRecord
+import com.example.pjmobile.domain.model.DebtType
+import com.example.pjmobile.domain.model.PersonalNlpRule
 import com.example.pjmobile.domain.model.RecurringFrequency
 import com.example.pjmobile.domain.model.RecurringRule
 import com.example.pjmobile.domain.model.SavingGoal
 import com.example.pjmobile.domain.model.SyncStatus
 import com.example.pjmobile.domain.model.Transaction
+import com.example.pjmobile.domain.model.TransactionMood
 import com.example.pjmobile.domain.model.TransactionSource
 import com.example.pjmobile.domain.model.TransactionType
 import com.example.pjmobile.domain.model.Wallet
@@ -65,6 +69,7 @@ data class TransactionEntity(
     val timestamp: Long,
     val source: String,
     val receiptUrl: String? = null,
+    val mood: String? = null,
     val updatedAt: Long,
     val deletedAt: Long? = null,
     val syncStatus: String = SyncStatus.PENDING.name,
@@ -80,6 +85,7 @@ data class TransactionEntity(
         walletId = walletId,
         toWalletId = toWalletId,
         receiptUrl = receiptUrl,
+        mood = TransactionMood.fromCode(mood),
         syncStatus = SyncStatus.fromCode(syncStatus),
     )
 }
@@ -197,5 +203,76 @@ data class ChatMessageEntity(
         linkedTransactionId = linkedTransactionId,
         metadata = metadata,
         timestamp = timestamp,
+    )
+}
+
+@Entity(
+    tableName = "nlp_corrections",
+    indices = [
+        Index(value = ["userId", "normalizedPhrase"]),
+        Index(value = ["userId", "updatedAt"]),
+        Index(value = ["userId", "syncStatus"]),
+    ],
+)
+data class NlpCorrectionEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val normalizedPhrase: String,
+    val displayPhrase: String,
+    val intent: String,
+    val category: String,
+    val hitCount: Int = 1,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+    val syncStatus: String = SyncStatus.PENDING.name,
+) {
+    fun toDomain(): PersonalNlpRule = PersonalNlpRule(
+        id = id,
+        normalizedPhrase = normalizedPhrase,
+        displayPhrase = displayPhrase,
+        intent = intent,
+        category = Category.fromCode(category),
+        hitCount = hitCount,
+        updatedAt = updatedAt,
+    )
+}
+
+@Entity(
+    tableName = "debts",
+    indices = [
+        Index(value = ["userId", "deletedAt", "isSettled"]),
+        Index(value = ["userId", "createdAt"]),
+        Index(value = ["userId", "syncStatus"]),
+    ],
+)
+data class DebtEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val personName: String,
+    val amount: Long,
+    val type: String,
+    val note: String,
+    val groupTitle: String? = null,
+    val dueDate: Long? = null,
+    val isSettled: Boolean = false,
+    val settledAt: Long? = null,
+    val linkedTransactionId: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+    val syncStatus: String = SyncStatus.PENDING.name,
+) {
+    fun toDomain(): DebtRecord = DebtRecord(
+        id = id,
+        personName = personName,
+        amount = amount,
+        type = DebtType.fromCode(type),
+        note = note,
+        groupTitle = groupTitle,
+        dueDate = dueDate,
+        isSettled = isSettled,
+        settledAt = settledAt,
+        linkedTransactionId = linkedTransactionId,
+        createdAt = createdAt,
     )
 }

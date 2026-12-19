@@ -1,5 +1,6 @@
 package com.example.pjmobile.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -57,7 +62,9 @@ import com.example.pjmobile.ui.ledger.LedgerScreen
 import com.example.pjmobile.ui.ledger.LedgerSubTab
 import com.example.pjmobile.ui.ledger.LedgerViewModel
 import com.example.pjmobile.ui.scan.ScanScreen
+import com.example.pjmobile.ui.scan.ScanViewModel
 import com.example.pjmobile.ui.security.AppLockScreen
+import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 
 private enum class FinMateTab(
@@ -75,6 +82,10 @@ private enum class FinMateTab(
 fun FinMateApp(
     container: AppContainer,
     mainViewModel: MainViewModel,
+    requestedTabRoute: String? = null,
+    onConsumeRequestedTab: () -> Unit = {},
+    sharedImageUri: Uri? = null,
+    onConsumeSharedImage: () -> Unit = {},
 ) {
     val sessionState by mainViewModel.sessionState.collectAsStateWithLifecycle()
     val isLocked by mainViewModel.isAppLocked.collectAsStateWithLifecycle()
@@ -101,6 +112,10 @@ fun FinMateApp(
                     user = state.user,
                     container = container,
                     mainViewModel = mainViewModel,
+                    requestedTabRoute = requestedTabRoute,
+                    onConsumeRequestedTab = onConsumeRequestedTab,
+                    sharedImageUri = sharedImageUri,
+                    onConsumeSharedImage = onConsumeSharedImage,
                 )
             }
         }
@@ -112,6 +127,10 @@ private fun AuthenticatedFinMateShell(
     user: User,
     container: AppContainer,
     mainViewModel: MainViewModel,
+    requestedTabRoute: String?,
+    onConsumeRequestedTab: () -> Unit,
+    sharedImageUri: Uri?,
+    onConsumeSharedImage: () -> Unit,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -122,6 +141,9 @@ private fun AuthenticatedFinMateShell(
     val totalTxCount by mainViewModel.totalTransactionCount.collectAsStateWithLifecycle()
     val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
     val wallets by mainViewModel.wallets.collectAsStateWithLifecycle()
+    val personalNlpRules by mainViewModel.personalNlpRules.collectAsStateWithLifecycle()
+    val slmStatus by mainViewModel.slmStatus.collectAsStateWithLifecycle()
+    val isImportingSlm by mainViewModel.isImportingSlm.collectAsStateWithLifecycle()
 
     val dashboardViewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.factory(container, mainViewModel.activeUserId, mainViewModel.selectedMonth),
@@ -132,6 +154,9 @@ private fun AuthenticatedFinMateShell(
     val chatViewModel: ChatViewModel = viewModel(
         factory = ChatViewModel.factory(container, mainViewModel.activeUserId),
     )
+    val scanViewModel: ScanViewModel = viewModel(
+        factory = ScanViewModel.factory(container, mainViewModel.activeUserId),
+    )
     val adminViewModel: AdminViewModel = viewModel(
         factory = AdminViewModel.factory(container),
     )
@@ -140,8 +165,10 @@ private fun AuthenticatedFinMateShell(
     val historyState by ledgerViewModel.historyState.collectAsStateWithLifecycle()
     val budgetState by ledgerViewModel.budgetState.collectAsStateWithLifecycle()
     val planningState by ledgerViewModel.planningState.collectAsStateWithLifecycle()
+    val debtState by ledgerViewModel.debtState.collectAsStateWithLifecycle()
     val chatMessages by chatViewModel.messages.collectAsStateWithLifecycle()
     val chatProcessing by chatViewModel.isProcessing.collectAsStateWithLifecycle()
+    val scanState by scanViewModel.uiState.collectAsStateWithLifecycle()
     val edgeNlpStatus = remember(container) { container.hybridNlpEngine.status() }
 
     var ledgerSubTab by rememberSaveable { mutableStateOf(LedgerSubTab.HISTORY) }
@@ -150,11 +177,44 @@ private fun AuthenticatedFinMateShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: FinMateTab.DASHBOARD.route
 
+    // Silently keep Room <-> Supabase synchronized whenever the app returns to foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, user.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mainViewModel.syncNow(showToast = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun navigateTo(tab: FinMateTab) {
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(requestedTabRoute) {
+        if (!requestedTabRoute.isNullOrBlank()) {
+            val target = FinMateTab.entries.firstOrNull { it.route == requestedTabRoute }
+            if (target != null) {
+                showAdminConsole = false
+                navigateTo(target)
+            }
+            onConsumeRequestedTab()
+        }
+    }
+
+    // Share-to-Log: automatically run Offline OCR when user shares a bank transfer/receipt screenshot
+    LaunchedEffect(sharedImageUri) {
+        if (sharedImageUri != null) {
+            showAdminConsole = false
+            navigateTo(FinMateTab.SCAN)
+            scanViewModel.onGalleryImagePicked(sharedImageUri)
+            onConsumeSharedImage()
         }
     }
 
@@ -249,6 +309,12 @@ private fun AuthenticatedFinMateShell(
                         ledgerSubTab = LedgerSubTab.PLANNING
                         navigateTo(FinMateTab.LEDGER)
                     },
+                    onSeeDebts = {
+                        ledgerSubTab = LedgerSubTab.DEBT
+                        navigateTo(FinMateTab.LEDGER)
+                    },
+                    openLendTotal = debtState.totalOwedToMe,
+                    openBorrowTotal = debtState.totalIOwe,
                     onAddTransaction = mainViewModel::openAddTransaction,
                     onOpenChat = { navigateTo(FinMateTab.CHAT) },
                 )
@@ -257,8 +323,10 @@ private fun AuthenticatedFinMateShell(
                 ChatScreen(
                     messages = chatMessages,
                     nlpStatus = edgeNlpStatus,
+                    activePersona = preferences.aiPersona,
                     isProcessing = chatProcessing,
                     showDebugBadge = preferences.showAiDebugBadge,
+                    onSelectPersona = mainViewModel::setAiPersona,
                     onSendMessage = chatViewModel::sendMessage,
                     onRequestAdvice = chatViewModel::requestAdvice,
                     onClearHistory = {
@@ -273,10 +341,31 @@ private fun AuthenticatedFinMateShell(
             }
             composable(FinMateTab.SCAN.route) {
                 ScanScreen(
-                    onAddManual = mainViewModel::openAddTransaction,
-                    onPhase3Hint = {
-                        mainViewModel.emitMessage("CameraX & ML Kit OCR + Supabase Storage sẽ kích hoạt ở Đợt 3.")
+                    state = scanState,
+                    wallets = wallets,
+                    onCreateCaptureFile = scanViewModel::createCameraCaptureFile,
+                    onCameraPhotoCaptured = scanViewModel::onCameraPhotoCaptured,
+                    onGalleryImagePicked = scanViewModel::onGalleryImagePicked,
+                    onRunSampleDemo = scanViewModel::onRunSampleDemoReceipt,
+                    onConfirmSave = { amount, category, walletId, note, ts ->
+                        scanViewModel.confirmAndSave(amount, category, walletId, note, ts) { saved ->
+                            mainViewModel.emitMessage(
+                                "Đã lưu hóa đơn OCR: ${CurrencyFormatter.formatVnd(saved.amount)} (${saved.category.displayName})",
+                            )
+                        }
                     },
+                    onConfirmSaveSplit = { items, merchantNote, walletId, ts ->
+                        scanViewModel.confirmAndSaveSplitItems(items, merchantNote, walletId, ts) { savedList ->
+                            val sum = savedList.sumOf { it.amount }
+                            mainViewModel.emitMessage(
+                                "Đã tách lưu ${savedList.size} món từ hóa đơn (${CurrencyFormatter.formatVnd(sum)})",
+                            )
+                        }
+                    },
+                    onDismissResult = scanViewModel::dismissPendingResult,
+                    onAddManual = mainViewModel::openAddTransaction,
+                    onShowMessage = mainViewModel::emitMessage,
+                    onClearError = scanViewModel::clearError,
                 )
             }
             composable(FinMateTab.LEDGER.route) {
@@ -287,9 +376,13 @@ private fun AuthenticatedFinMateShell(
                     historyState = historyState,
                     budgetState = budgetState,
                     planningState = planningState,
+                    debtState = debtState,
                     preferences = preferences,
                     syncState = syncState,
                     edgeNlpStatus = edgeNlpStatus,
+                    slmStatus = slmStatus,
+                    isImportingSlm = isImportingSlm,
+                    personalNlpRules = personalNlpRules,
                     totalTransactionCount = totalTxCount,
                     onSyncNow = { mainViewModel.syncNow(showToast = true) },
                     onRunNlpBenchmark = {
@@ -305,6 +398,11 @@ private fun AuthenticatedFinMateShell(
                         )
                         mainViewModel.emitMessage(msg)
                     },
+                    onAddPersonalNlpRule = mainViewModel::learnManualNlpRule,
+                    onDeletePersonalNlpRule = mainViewModel::deletePersonalNlpRule,
+                    onClearPersonalNlpRules = mainViewModel::clearPersonalNlpRules,
+                    onImportSlmUri = mainViewModel::importSlmModel,
+                    onRemoveSlmModel = mainViewModel::removeSlmModel,
                     onOpenAdminConsole = { showAdminConsole = true },
                     onBootstrapFirstAdmin = mainViewModel::bootstrapFirstAdmin,
                     onUpdateProfile = mainViewModel::updateProfile,
@@ -372,20 +470,56 @@ private fun AuthenticatedFinMateShell(
                             )
                         }
                     },
+                    onAskAiGoalAdvice = { prompt ->
+                        navigateTo(FinMateTab.CHAT)
+                        chatViewModel.sendMessage(prompt)
+                    },
+                    onSaveVietQrProfile = mainViewModel::saveVietQrProfile,
+                    onSaveDebt = { d ->
+                        ledgerViewModel.saveDebt(d) { mainViewModel.emitMessage("Đã lưu khoản nợ với ${d.personName}") }
+                    },
+                    onSettleDebt = { id, recordTx, walletId ->
+                        ledgerViewModel.settleDebt(id, recordTx, walletId) {
+                            mainViewModel.emitMessage(
+                                if (recordTx) "Đã tất toán khoản nợ và cập nhật số dư ví" else "Đã đánh dấu tất toán khoản nợ",
+                            )
+                        }
+                    },
+                    onReopenDebt = { id ->
+                        ledgerViewModel.reopenDebt(id) { mainViewModel.emitMessage("Đã mở lại khoản nợ") }
+                    },
+                    onDeleteDebt = { id ->
+                        ledgerViewModel.deleteDebt(id) { mainViewModel.emitMessage("Đã xóa khoản nợ") }
+                    },
+                    onCreateSplitBill = { title, paidByMe, participants, myShare, logMine, cat, walletId ->
+                        ledgerViewModel.createSplitBill(title, paidByMe, participants, myShare, logMine, cat, walletId) { count ->
+                            mainViewModel.emitMessage("Đã tạo $count khoản nợ từ \"$title\"")
+                        }
+                    },
                     onSetThemeMode = mainViewModel::setThemeMode,
                     onSetChristmasMode = mainViewModel::setChristmasMode,
+                    onSetSnowfallEnabled = mainViewModel::setSnowfallEnabled,
+                    onApplyThemePreset = mainViewModel::applyThemePreset,
+                    onSetDailyReminderEnabled = mainViewModel::setDailyReminderEnabled,
+                    onSetDailyReminderTime = mainViewModel::setDailyReminderTime,
+                    onSetBudgetAlertEnabled = mainViewModel::setBudgetAlertEnabled,
+                    onSetRecurringAlertEnabled = mainViewModel::setRecurringAlertEnabled,
+                    onSendTestNotification = mainViewModel::sendTestNotification,
+                    onSetBankAutoLogEnabled = mainViewModel::setBankAutoLogEnabled,
+                    onSimulateBankNotification = mainViewModel::simulateBankNotification,
+                    onSetAiPersona = mainViewModel::setAiPersona,
                     onSetHideBalanceByDefault = mainViewModel::setHideBalanceByDefault,
                     onSetShowAiDebugBadge = mainViewModel::setShowAiDebugBadge,
                     onSeedSampleData = mainViewModel::seedSampleData,
                     onClearAllData = mainViewModel::clearAllData,
+                    onExportPdfUri = { uri ->
+                        mainViewModel.exportMonthlyPdf { context.contentResolver.openOutputStream(uri) }
+                    },
                     onExportCsvUri = { uri ->
                         mainViewModel.exportCsv { context.contentResolver.openOutputStream(uri) }
                     },
                     onImportCsvUri = { uri ->
                         mainViewModel.importCsv { context.contentResolver.openInputStream(uri) }
-                    },
-                    onPhase4Hint = {
-                        mainViewModel.emitMessage("Nạp model SLM (MediaPipe) sẽ được kích hoạt ở Đợt 4.")
                     },
                 )
             }
@@ -400,6 +534,16 @@ private fun AuthenticatedFinMateShell(
             onSave = mainViewModel::saveTransaction,
             onDelete = mainViewModel::deleteTransaction,
             onCheckBudgetImpact = mainViewModel::checkBudgetImpact,
+            onLoadReceiptFile = { receiptUrl ->
+                container.receiptImageStore.resolveLocalFile(receiptUrl) ?: run {
+                    if (receiptUrl.startsWith("receipts/")) {
+                        val bytes = container.supabaseClient.downloadReceiptImage(receiptUrl)
+                        if (bytes != null) container.receiptImageStore.saveRemoteBytesToCache(receiptUrl, bytes) else null
+                    } else {
+                        null
+                    }
+                }
+            },
         )
     }
 }
