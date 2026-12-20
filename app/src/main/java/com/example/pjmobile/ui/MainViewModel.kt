@@ -1,11 +1,20 @@
 package com.example.pjmobile.ui
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.pjmobile.ai.bank.BankAutoLogProcessor
+import com.example.pjmobile.ai.nlp.NlpIntent
+import com.example.pjmobile.ai.nlp.PersonalNlpMemoryStore
+import com.example.pjmobile.ai.slm.LocalSlmEngine
+import com.example.pjmobile.ai.slm.SlmModelStatus
 import com.example.pjmobile.data.backup.CsvBackupManager
+import com.example.pjmobile.data.backup.MonthlyPdfReportData
+import com.example.pjmobile.data.backup.MonthlyPdfReportGenerator
 import com.example.pjmobile.data.local.AppPreferences
 import com.example.pjmobile.data.local.PreferencesManager
 import com.example.pjmobile.data.remote.SupabaseException
@@ -13,7 +22,12 @@ import com.example.pjmobile.data.repository.AuthRepository
 import com.example.pjmobile.data.repository.FinanceRepository
 import com.example.pjmobile.data.sync.SyncEngine
 import com.example.pjmobile.di.AppContainer
+import com.example.pjmobile.domain.model.AiPersona
+import com.example.pjmobile.domain.model.BudgetProgress
 import com.example.pjmobile.domain.model.Category
+import com.example.pjmobile.domain.model.CategorySummary
+import com.example.pjmobile.domain.model.DebtType
+import com.example.pjmobile.domain.model.PersonalNlpRule
 import com.example.pjmobile.domain.model.SessionState
 import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.Transaction
@@ -23,8 +37,11 @@ import com.example.pjmobile.domain.model.YearMonthKey
 import com.example.pjmobile.domain.model.newUuid
 import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.domain.util.DateTimeUtils
+import com.example.pjmobile.notifications.NotificationHelper
+import com.example.pjmobile.notifications.ReminderScheduler
 import com.example.pjmobile.ui.components.BudgetImpactWarning
 import com.example.pjmobile.ui.theme.AppThemeMode
+import com.example.pjmobile.widget.FinMateWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -57,10 +74,13 @@ data class TransactionSheetState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
+    private val appContext: Context,
     private val authRepository: AuthRepository,
     private val financeRepository: FinanceRepository,
     private val syncEngine: SyncEngine,
     private val preferencesManager: PreferencesManager,
+    private val localSlmEngine: LocalSlmEngine,
+    private val personalNlpMemory: PersonalNlpMemoryStore,
 ) : ViewModel() {
 
     val sessionState: StateFlow<SessionState> = authRepository.sessionState
@@ -81,6 +101,12 @@ class MainViewModel(
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 4)
     val snackbarEvents: SharedFlow<SnackbarEvent> = _snackbarEvents.asSharedFlow()
+
+    private val _slmStatus = MutableStateFlow(localSlmEngine.status())
+    val slmStatus: StateFlow<SlmModelStatus> = _slmStatus.asStateFlow()
+
+    private val _isImportingSlm = MutableStateFlow(false)
+    val isImportingSlm: StateFlow<Boolean> = _isImportingSlm.asStateFlow()
 
     val syncState: StateFlow<SyncUiState> = activeUserId
         .flatMapLatest { uid ->
@@ -111,6 +137,12 @@ class MainViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val personalNlpRules: StateFlow<List<PersonalNlpRule>> = activeUserId
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(emptyList()) else personalNlpMemory.observeRules(uid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private var lastDeleted: Transaction? = null
     private var initializedUserId: String? = null
 
@@ -131,7 +163,9 @@ class MainViewModel(
                     is SessionState.Unauthenticated -> {
                         initializedUserId = null
                         lastDeleted = null
+                        personalNlpMemory.clearActiveCache()
                         _sheetState.value = TransactionSheetState()
+                        FinMateWidgetUpdater.requestUpdate(appContext)
                     }
                     SessionState.Checking -> Unit
                 }
@@ -141,6 +175,7 @@ class MainViewModel(
 
     private fun bootstrapUserData(userId: String, fullName: String) {
         viewModelScope.launch {
+            personalNlpMemory.loadForUser(userId)
             // 1. Run immediate sync pull first so existing cloud wallets/data arrive before creating defaults
             syncEngine.syncNow(userId)
             // 2. Ensure default wallets & welcome chat exist locally (pushed automatically if newly created)
@@ -149,9 +184,13 @@ class MainViewModel(
             val recurringCreated = financeRepository.processDueRecurringRules(userId)
             if (recurringCreated > 0) {
                 emitMessage("Đã tự động ghi $recurringCreated giao dịch định kỳ đến hạn")
+                if (preferencesManager.state.value.recurringAlertEnabled) {
+                    NotificationHelper.showRecurringAlert(appContext, recurringCreated)
+                }
             }
             // 3. Push any newly created defaults/recurring transactions
             syncEngine.syncNow(userId)
+            FinMateWidgetUpdater.requestUpdate(appContext)
         }
     }
 
@@ -237,10 +276,38 @@ class MainViewModel(
 
     fun saveTransaction(transaction: Transaction, isEditing: Boolean) {
         val uid = activeUserId.value ?: return
+        val previous = _sheetState.value.editing
         viewModelScope.launch {
             financeRepository.saveTransaction(uid, transaction)
+            // On-Device Personalization: automatically learn when user edits category or type
+            var learnedRule: PersonalNlpRule? = null
+            if (
+                isEditing &&
+                previous != null &&
+                transaction.type != TransactionType.TRANSFER &&
+                transaction.note.trim().length >= 3 &&
+                (previous.category != transaction.category || previous.type != transaction.type)
+            ) {
+                val learnedIntent = if (transaction.type == TransactionType.INCOME) {
+                    NlpIntent.LOG_INCOME
+                } else {
+                    NlpIntent.LOG_EXPENSE
+                }
+                learnedRule = personalNlpMemory.learnCorrection(
+                    userId = uid,
+                    phraseText = transaction.note.trim(),
+                    intent = learnedIntent,
+                    category = transaction.category,
+                )
+            }
             dismissTransactionSheet()
-            emitMessage(if (isEditing) "Đã cập nhật giao dịch" else "Đã lưu giao dịch (tự đồng bộ Cloud)")
+            val msg = when {
+                learnedRule != null ->
+                    "Đã cập nhật · AI đã tự học \"${learnedRule.displayPhrase}\" → ${learnedRule.category.displayName}!"
+                isEditing -> "Đã cập nhật giao dịch"
+                else -> "Đã lưu giao dịch (tự đồng bộ Cloud)"
+            }
+            emitMessage(msg)
         }
     }
 
@@ -363,9 +430,211 @@ class MainViewModel(
 
     fun toggleHideBalance() = preferencesManager.toggleHideBalance()
     fun setThemeMode(mode: AppThemeMode) = preferencesManager.setThemeMode(mode)
-    fun setChristmasMode(enabled: Boolean) = preferencesManager.setChristmasMode(enabled)
-    fun setHideBalanceByDefault(enabled: Boolean) = preferencesManager.setHideBalanceByDefault(enabled)
+    fun setChristmasMode(enabled: Boolean) {
+        preferencesManager.setChristmasMode(enabled)
+        FinMateWidgetUpdater.requestUpdate(appContext)
+    }
+    fun setSnowfallEnabled(enabled: Boolean) = preferencesManager.setSnowfallEnabled(enabled)
+    fun applyThemePreset(themeMode: AppThemeMode, christmasMode: Boolean, snowfallEnabled: Boolean) {
+        preferencesManager.applyThemePreset(themeMode, christmasMode, snowfallEnabled)
+        FinMateWidgetUpdater.requestUpdate(appContext)
+    }
+    fun setHideBalanceByDefault(enabled: Boolean) {
+        preferencesManager.setHideBalanceByDefault(enabled)
+        FinMateWidgetUpdater.requestUpdate(appContext)
+    }
     fun setShowAiDebugBadge(enabled: Boolean) = preferencesManager.setShowAiDebugBadge(enabled)
+
+    fun setDailyReminderEnabled(enabled: Boolean) {
+        preferencesManager.setDailyReminderEnabled(enabled)
+        val p = preferencesManager.state.value
+        ReminderScheduler.scheduleDailyReminder(appContext, enabled, p.dailyReminderHour, p.dailyReminderMinute)
+        emitMessage(
+            if (enabled) {
+                "Đã bật nhắc ghi chi tiêu lúc %02d:%02d mỗi tối".format(p.dailyReminderHour, p.dailyReminderMinute)
+            } else {
+                "Đã tắt nhắc ghi chi tiêu hàng ngày"
+            },
+        )
+    }
+
+    fun setDailyReminderTime(hour: Int, minute: Int) {
+        preferencesManager.setDailyReminderTime(hour, minute)
+        val p = preferencesManager.state.value
+        if (p.dailyReminderEnabled) {
+            ReminderScheduler.scheduleDailyReminder(appContext, true, hour, minute)
+        }
+        emitMessage("Đã đặt giờ nhắc chi tiêu: %02d:%02d mỗi tối".format(hour, minute))
+    }
+
+    fun setBudgetAlertEnabled(enabled: Boolean) {
+        preferencesManager.setBudgetAlertEnabled(enabled)
+        ReminderScheduler.syncSchedules(appContext, preferencesManager)
+    }
+
+    fun setRecurringAlertEnabled(enabled: Boolean) {
+        preferencesManager.setRecurringAlertEnabled(enabled)
+        ReminderScheduler.syncSchedules(appContext, preferencesManager)
+    }
+
+    fun setBankAutoLogEnabled(enabled: Boolean) {
+        preferencesManager.setBankAutoLogEnabled(enabled)
+        emitMessage(
+            if (enabled) "Đã bật tự động ghi chi tiêu từ thông báo ngân hàng (100% Offline)"
+            else "Đã tạm tắt tự động ghi từ thông báo ngân hàng",
+        )
+    }
+
+    fun simulateBankNotification(packageName: String, title: String, body: String) {
+        viewModelScope.launch {
+            val outcome = BankAutoLogProcessor.processNotification(
+                context = appContext,
+                packageName = packageName,
+                title = title,
+                body = body,
+                isSimulated = true,
+            )
+            if (outcome != null) {
+                val sign = if (outcome.transaction.type == TransactionType.INCOME) "+" else "-"
+                emitMessage(
+                    "⚡ Tự ghi (${outcome.bankLabel}): $sign${CurrencyFormatter.formatVnd(outcome.transaction.amount)} · ${outcome.transaction.category.displayName} (${outcome.engineLabel})",
+                )
+            } else {
+                emitMessage("Không đọc được biến động số dư từ thông báo giả lập.")
+            }
+        }
+    }
+
+    fun setAiPersona(persona: AiPersona) {
+        preferencesManager.setAiPersona(persona)
+        emitMessage("Đã đổi tính cách AI: ${persona.displayName}")
+    }
+
+    fun saveVietQrProfile(bankBin: String, accountNumber: String, accountName: String) {
+        preferencesManager.saveVietQrProfile(bankBin, accountNumber, accountName)
+        emitMessage("Đã lưu tài khoản nhận VietQR ($accountNumber)")
+    }
+
+    fun sendTestNotification() {
+        val posted = NotificationHelper.showTestNotification(appContext)
+        emitMessage(
+            if (posted) "Đã gửi thông báo thử! Kiểm tra thanh trạng thái trên cùng nhé."
+            else "Chưa có quyền thông báo — hãy bật quyền Thông báo cho FinMate AI.",
+        )
+    }
+
+    fun learnManualNlpRule(phrase: String, category: Category) {
+        val uid = activeUserId.value ?: return
+        viewModelScope.launch {
+            val intent = if (category == Category.THU_NHAP) NlpIntent.LOG_INCOME else NlpIntent.LOG_EXPENSE
+            val rule = personalNlpMemory.learnCorrection(uid, phrase, intent, category)
+            emitMessage(
+                if (rule != null) "AI đã ghi nhớ \"${rule.displayPhrase}\" → ${rule.category.displayName}"
+                else "Cụm từ quá ngắn (cần ít nhất 2 ký tự chữ).",
+            )
+        }
+    }
+
+    fun deletePersonalNlpRule(ruleId: String) {
+        val uid = activeUserId.value ?: return
+        viewModelScope.launch {
+            personalNlpMemory.deleteRule(uid, ruleId)
+            emitMessage("Đã xóa 1 cụm từ tự học")
+        }
+    }
+
+    fun clearPersonalNlpRules() {
+        val uid = activeUserId.value ?: return
+        viewModelScope.launch {
+            personalNlpMemory.clearAllForUser(uid)
+            emitMessage("Đã xóa toàn bộ bộ nhớ tự học cá nhân")
+        }
+    }
+
+    fun exportMonthlyPdf(openStream: () -> OutputStream?) {
+        val user = (sessionState.value as? SessionState.Authenticated)?.user ?: return
+        val ym = _selectedMonth.value
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bounds = DateTimeUtils.monthBounds(ym)
+                    val allTxs = financeRepository.getAllTransactionsOnce(user.id)
+                    val monthTxs = allTxs.filter { it.timestamp in bounds.startMs until bounds.endMs }
+                    val monthIncome = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+                    val monthExpense = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val expenseDenom = monthExpense.coerceAtLeast(1L).toFloat()
+                    val breakdown = monthTxs
+                        .filter { it.type == TransactionType.EXPENSE }
+                        .groupBy { it.category }
+                        .map { (cat, rows) ->
+                            val sum = rows.sumOf { it.amount }
+                            CategorySummary(cat, sum, sum.toFloat() / expenseDenom)
+                        }
+                        .sortedByDescending { it.totalAmount }
+
+                    val budgets = financeRepository.getBudgetsByMonthOnce(user.id, ym)
+                    val spentByCat = monthTxs
+                        .filter { it.type == TransactionType.EXPENSE }
+                        .groupBy { it.category }
+                        .mapValues { (_, rows) -> rows.sumOf { it.amount } }
+                    val budgetProgress = budgets
+                        .map { b -> BudgetProgress(b, spentByCat[b.category] ?: 0L) }
+                        .sortedByDescending { it.ratio }
+
+                    val debts = financeRepository.getDebtsOnce(user.id)
+                    val openLend = debts.filter { !it.isSettled && it.type == DebtType.LEND }.sumOf { it.amount }
+                    val openBorrow = debts.filter { !it.isSettled && it.type == DebtType.BORROW }.sumOf { it.amount }
+                    val balance = financeRepository.getTotalBalanceOnce(user.id)
+
+                    val report = MonthlyPdfReportData(
+                        userName = user.fullName,
+                        userEmail = user.email,
+                        yearMonth = ym,
+                        cumulativeBalance = balance,
+                        monthIncome = monthIncome,
+                        monthExpense = monthExpense,
+                        categoryBreakdown = breakdown,
+                        budgetProgress = budgetProgress,
+                        openLendTotal = openLend,
+                        openBorrowTotal = openBorrow,
+                        transactions = monthTxs,
+                    )
+                    openStream()?.use { out ->
+                        MonthlyPdfReportGenerator.generate(report, out)
+                    } ?: error("Không thể mở tệp PDF đích")
+                }
+            }
+            result.onSuccess { pages ->
+                emitMessage("Đã xuất báo cáo PDF ${ym.displayLabel()} ($pages trang)")
+            }.onFailure { err ->
+                emitMessage("Xuất PDF thất bại: ${err.localizedMessage ?: "Lỗi"}")
+            }
+        }
+    }
+
+    fun importSlmModel(uri: Uri) {
+        if (_isImportingSlm.value) return
+        viewModelScope.launch {
+            _isImportingSlm.value = true
+            emitMessage("Đang nhập file model Local SLM vào bộ nhớ ứng dụng...")
+            val result = localSlmEngine.importModelFromUri(uri)
+            _isImportingSlm.value = false
+            result.onSuccess { status ->
+                _slmStatus.value = status
+                emitMessage("Đã nạp Local SLM: ${status.detailMessage}")
+            }.onFailure { err ->
+                _slmStatus.value = localSlmEngine.status()
+                emitMessage(err.message ?: "Không thể nạp tệp model SLM.")
+            }
+        }
+    }
+
+    fun removeSlmModel() {
+        viewModelScope.launch {
+            _slmStatus.value = localSlmEngine.removeModel()
+            emitMessage("Đã gỡ file model Local SLM và giải phóng bộ nhớ.")
+        }
+    }
 
     fun seedSampleData() {
         val user = (sessionState.value as? SessionState.Authenticated)?.user ?: return
@@ -435,10 +704,13 @@ class MainViewModel(
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 MainViewModel(
+                    appContext = container.appContext,
                     authRepository = container.authRepository,
                     financeRepository = container.financeRepository,
                     syncEngine = container.syncEngine,
                     preferencesManager = container.preferencesManager,
+                    localSlmEngine = container.localSlmEngine,
+                    personalNlpMemory = container.personalNlpMemoryStore,
                 )
             }
         }

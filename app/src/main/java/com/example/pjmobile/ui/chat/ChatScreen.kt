@@ -43,6 +43,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.ai.nlp.EdgeNlpStatus
+import com.example.pjmobile.domain.model.AiPersona
 import com.example.pjmobile.domain.model.ChatMessage
 import com.example.pjmobile.domain.model.ChatSender
 import com.example.pjmobile.domain.util.DateTimeUtils
@@ -74,8 +76,10 @@ import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 fun ChatScreen(
     messages: List<ChatMessage>,
     nlpStatus: EdgeNlpStatus,
+    activePersona: AiPersona,
     isProcessing: Boolean,
     showDebugBadge: Boolean,
+    onSelectPersona: (AiPersona) -> Unit,
     onSendMessage: (String) -> Unit,
     onRequestAdvice: () -> Unit,
     onClearHistory: () -> Unit,
@@ -181,6 +185,29 @@ fun ChatScreen(
                         contentDescription = "Xóa lịch sử chat",
                     )
                 }
+            }
+        }
+
+        // AI Persona switcher strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Tính cách AI:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AiPersona.entries.forEach { persona ->
+                FilterChip(
+                    selected = activePersona == persona,
+                    onClick = { onSelectPersona(persona) },
+                    label = { Text(persona.displayName, style = MaterialTheme.typography.labelSmall) },
+                )
             }
         }
 

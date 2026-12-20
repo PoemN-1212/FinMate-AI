@@ -1,0 +1,4 @@
+Model,Training_Data,Size_MB,Intent_Macro_F1,Category_Macro_F1,Avg_CPU_Latency_ms
+1. Teacher: xlm-roberta-base,"2,762 labeled",1060.69,0.9675,0.8666,88.22
+2. Student: TextCNN (Train chay / No KD),"2,762 labeled",1.3,0.9237,0.8641,0.19
+3. Student: TextCNN + Semi-Supervised KD (.tflite),"2,762 labeled + 20,000 unlabeled",1.3,0.9762,0.8826,0.19

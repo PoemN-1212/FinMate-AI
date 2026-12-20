@@ -1,9 +1,16 @@
 package com.example.pjmobile.ui.ledger
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +24,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
@@ -41,7 +58,9 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,17 +83,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.ai.bank.BankAutoLogProcessor
 import com.example.pjmobile.ai.nlp.EdgeNlpStatus
+import com.example.pjmobile.ai.slm.SlmModelStatus
 import com.example.pjmobile.data.local.AppPreferences
+import com.example.pjmobile.domain.model.AiPersona
+import com.example.pjmobile.domain.model.Category
+import com.example.pjmobile.domain.model.PersonalNlpRule
 import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.User
+import com.example.pjmobile.domain.model.YearMonthKey
 import com.example.pjmobile.domain.util.DateTimeUtils
+import com.example.pjmobile.notifications.NotificationHelper
+import com.example.pjmobile.ui.auth.FinMateBrandLogo
 import com.example.pjmobile.ui.components.FinMateCard
 import com.example.pjmobile.ui.security.SetPinDialog
 import com.example.pjmobile.ui.theme.AppThemeMode
@@ -87,12 +115,21 @@ import java.util.Locale
 @Composable
 fun SettingsSection(
     user: User,
+    selectedMonth: YearMonthKey,
     preferences: AppPreferences,
     syncState: SyncUiState,
     edgeNlpStatus: EdgeNlpStatus,
+    slmStatus: SlmModelStatus,
+    isImportingSlm: Boolean,
+    personalNlpRules: List<PersonalNlpRule>,
     totalTransactionCount: Int,
     onSyncNow: () -> Unit,
     onRunNlpBenchmark: () -> Unit,
+    onAddPersonalNlpRule: (phrase: String, category: Category) -> Unit,
+    onDeletePersonalNlpRule: (String) -> Unit,
+    onClearPersonalNlpRules: () -> Unit,
+    onImportSlmUri: (Uri) -> Unit,
+    onRemoveSlmModel: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
@@ -103,21 +140,44 @@ fun SettingsSection(
     onLogout: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetChristmasMode: (Boolean) -> Unit,
+    onSetSnowfallEnabled: (Boolean) -> Unit,
+    onApplyThemePreset: (AppThemeMode, Boolean, Boolean) -> Unit,
+    onSetDailyReminderEnabled: (Boolean) -> Unit,
+    onSetDailyReminderTime: (Int, Int) -> Unit,
+    onSetBudgetAlertEnabled: (Boolean) -> Unit,
+    onSetRecurringAlertEnabled: (Boolean) -> Unit,
+    onSendTestNotification: () -> Unit,
+    onSetBankAutoLogEnabled: (Boolean) -> Unit,
+    onSimulateBankNotification: (packageName: String, title: String, body: String) -> Unit,
+    onSetAiPersona: (AiPersona) -> Unit,
     onSetHideBalanceByDefault: (Boolean) -> Unit,
     onSetShowAiDebugBadge: (Boolean) -> Unit,
     onSeedSampleData: () -> Unit,
     onClearAllData: () -> Unit,
+    onExportPdfUri: (Uri) -> Unit,
     onExportCsvUri: (Uri) -> Unit,
     onImportCsvUri: (Uri) -> Unit,
-    onPhase4Hint: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val ext = FinMateThemeDefaults.colors
     var showClearConfirm by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
     var showSetPin by remember { mutableStateOf(false) }
+    var showPersonalNlpDialog by remember { mutableStateOf(false) }
+    var hasNotifPermission by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasNotifPermission = granted || NotificationHelper.hasNotificationPermission(context)
+    }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri -> if (uri != null) onExportPdfUri(uri) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -126,6 +186,10 @@ fun SettingsSection(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) onImportCsvUri(uri) }
+
+    val slmPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) onImportSlmUri(uri) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -303,27 +367,114 @@ fun SettingsSection(
                     Text("Chạy thử Benchmark tốc độ NLP (10 câu)")
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
-                StatusRow("Offline OCR (ML Kit v2)", "Quét hóa đơn + lưu ảnh Supabase Storage", "Phase 3", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
-                StatusRow("Slow Path (Local SLM 4-bit)", preferences.slmModelPath ?: "Đọc model ngoài (~1 GB)", "Phase 4", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(onClick = onPhase4Hint, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                StatusRow(
+                    title = "Tự học theo thói quen (On-Device)",
+                    subtitle = if (personalNlpRules.isEmpty()) {
+                        "Khi bạn sửa danh mục AI đoán nhầm, hệ thống sẽ tự ghi nhớ cục bộ."
+                    } else {
+                        "Đã ghi nhớ ${personalNlpRules.size} cụm từ riêng của bạn (ưu tiên khớp <0,2 ms)."
+                    },
+                    badgeText = "${personalNlpRules.size} mẫu",
+                    badgeBg = if (personalNlpRules.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    badgeFg = if (personalNlpRules.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showPersonalNlpDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Psychology, null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Chọn file model SLM từ bộ nhớ ngoài")
+                    Text("Quản lý bộ nhớ tự học (${personalNlpRules.size})")
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
+                StatusRow("Offline OCR (ML Kit v2 + Tách món)", "CameraX + ML Kit Bundled + Tách dòng món hàng", "Sẵn sàng", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
+                StatusRow(
+                    title = "Slow Path (Local SLM 4-bit)",
+                    subtitle = slmStatus.detailMessage,
+                    badgeText = if (slmStatus.isFilePresent) "Local SLM" else "RAG Fallback",
+                    badgeBg = if (slmStatus.isFilePresent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    badgeFg = if (slmStatus.isFilePresent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { slmPickerLauncher.launch(arrayOf("*/*")) },
+                    enabled = !isImportingSlm,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (isImportingSlm) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Đang nhập file model SLM...")
+                    } else {
+                        Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (slmStatus.isFilePresent) "Đổi file model SLM (.task / .bin)" else "Chọn file model SLM từ bộ nhớ ngoài")
+                    }
+                }
+                if (slmStatus.isModelConfigured) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = onRemoveSlmModel,
+                        enabled = !isImportingSlm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Gỡ model SLM (giải phóng bộ nhớ)", color = ext.expense)
+                    }
                 }
             }
         }
 
-        // Appearance
+        // Appearance (1-tap presets + fine controls)
         item {
             FinMateCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.DarkMode, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Giao diện", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DarkMode, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Giao diện & Chủ đề", style = MaterialTheme.typography.titleMedium)
+                    }
+                    FinMateBrandLogo(sizeDp = 30)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val isXmasPreset = preferences.christmasMode
+                    val isClassicLight = !preferences.christmasMode && preferences.themeMode == AppThemeMode.LIGHT
+                    val isClassicDark = !preferences.christmasMode && preferences.themeMode == AppThemeMode.DARK
+
+                    ThemePresetTile(
+                        label = "Giáng sinh",
+                        icon = Icons.Rounded.AcUnit,
+                        selected = isXmasPreset,
+                        onClick = { onApplyThemePreset(AppThemeMode.LIGHT, true, true) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemePresetTile(
+                        label = "Sáng Classic",
+                        icon = Icons.Rounded.LightMode,
+                        selected = isClassicLight,
+                        onClick = { onApplyThemePreset(AppThemeMode.LIGHT, false, false) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemePresetTile(
+                        label = "Tối Classic",
+                        icon = Icons.Rounded.DarkMode,
+                        selected = isClassicDark,
+                        onClick = { onApplyThemePreset(AppThemeMode.DARK, false, false) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     AppThemeMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
@@ -335,11 +486,256 @@ fun SettingsSection(
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
                 ToggleRow(
-                    title = "Chế độ Giáng sinh ❄️",
-                    subtitle = "Hiệu ứng bông tuyết rơi, đèn lễ hội & logo Noel",
+                    title = "Chủ đề Giáng sinh (Noel)",
+                    subtitle = "Bảng màu xanh thông, dây đèn & logo Ngọc Trai Noel",
                     checked = preferences.christmasMode,
                     onCheckedChange = onSetChristmasMode,
                 )
+                if (preferences.christmasMode) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = ext.cardBorder)
+                    ToggleRow(
+                        title = "Hiệu ứng tuyết rơi",
+                        subtitle = "Bông tuyết rơi nhẹ trên nền màn hình",
+                        checked = preferences.snowfallEnabled,
+                        onCheckedChange = onSetSnowfallEnabled,
+                    )
+                }
+            }
+        }
+
+        // Notifications & WorkManager Reminders
+        item {
+            FinMateCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.NotificationsActive, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Nhắc nhở & Cảnh báo tự động", style = MaterialTheme.typography.titleMedium)
+                }
+                if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ext.warningContainer.copy(alpha = 0.6f),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Chưa cấp quyền thông báo trên Android 13+",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.warning,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                                Text("Cấp quyền", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Nhắc ghi chi tiêu mỗi tối",
+                    subtitle = "WorkManager nhắc lúc %02d:%02d nếu bạn chưa kiểm tra sổ".format(
+                        preferences.dailyReminderHour,
+                        preferences.dailyReminderMinute,
+                    ),
+                    checked = preferences.dailyReminderEnabled,
+                    onCheckedChange = { want ->
+                        if (want && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        onSetDailyReminderEnabled(want)
+                    },
+                )
+                if (preferences.dailyReminderEnabled) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(19 to 30, 20 to 30, 21 to 30, 22 to 0).forEach { (h, m) ->
+                            val selected = preferences.dailyReminderHour == h && preferences.dailyReminderMinute == m
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetDailyReminderTime(h, m) },
+                                label = { Text("%02d:%02d".format(h, m), style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = ext.cardBorder)
+                ToggleRow(
+                    title = "Cảnh báo ngân sách (80% & 100%)",
+                    subtitle = "Đẩy thông báo ngay khi danh mục chạm ngưỡng hoặc vượt hạn mức",
+                    checked = preferences.budgetAlertEnabled,
+                    onCheckedChange = onSetBudgetAlertEnabled,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = ext.cardBorder)
+                ToggleRow(
+                    title = "Nhắc giao dịch định kỳ",
+                    subtitle = "Thông báo khi lịch định kỳ sắp đến hạn hoặc tự động ghi sổ",
+                    checked = preferences.recurringAlertEnabled,
+                    onCheckedChange = onSetRecurringAlertEnabled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onSendTestNotification()
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Gửi thử thông báo ngay")
+                }
+            }
+        }
+
+        // Zero-Tap Auto-Logging from Vietnamese Bank / E-Wallet Notifications (100% Offline)
+        item {
+            val listenerGranted = remember(preferences.bankAutoLogEnabled) {
+                BankAutoLogProcessor.isListenerPermissionEnabled(context)
+            }
+            FinMateCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Bolt, null, tint = ext.aiAccent, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tự ghi từ Thông báo Ngân hàng", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (listenerGranted) ext.incomeContainer else ext.warningContainer,
+                    ) {
+                        Text(
+                            text = if (listenerGranted) "Đã cấp quyền" else "Chưa bật quyền",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (listenerGranted) ext.income else ext.warning,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Đọc biến động số dư VCB, MB, Techcombank, BIDV, MoMo, ZaloPay... ngay trên máy (100% offline, KHÔNG liên kết TK ngân hàng) → TextCNN tự phân loại và ghi sổ tức thì.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Bật Zero-Tap Auto-Logging",
+                    subtitle = "Tự động tạo giao dịch khi nhận biến động số dư",
+                    checked = preferences.bankAutoLogEnabled,
+                    onCheckedChange = onSetBankAutoLogEnabled,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (listenerGranted) "Kiểm tra quyền đọc thông báo Android" else "Mở Cài đặt cấp quyền đọc thông báo")
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
+                Text(
+                    text = "Chạy thử giả lập thông báo ngân hàng (Demo 1 chạm):",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onSimulateBankNotification(
+                                "com.VCB",
+                                "VCB Digibank",
+                                "SD TK 1023456789 -55,000 VND luc 20/12/2026 12:15. SD 12,450,000 VND. Ref: HIGHLANDS COFFEE Q1",
+                            )
+                        },
+                        label = { Text("VCB -55k (Highlands)", style = MaterialTheme.typography.labelSmall) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onSimulateBankNotification(
+                                "com.mbmobile",
+                                "MB Bank",
+                                "TK 0987xxx|GD: -42,000VND 20/12/26 07:30|SD: 5,100,000VND|ND: THANH TOAN GRABBIKE",
+                            )
+                        },
+                        label = { Text("MB -42k (Grab)", style = MaterialTheme.typography.labelSmall) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onSimulateBankNotification(
+                                "com.mservice.momotransfer",
+                                "MoMo",
+                                "Bạn vừa thanh toán 65.000đ cho Phúc Long Coffee & Tea",
+                            )
+                        },
+                        label = { Text("MoMo -65k (Phúc Long)", style = MaterialTheme.typography.labelSmall) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onSimulateBankNotification(
+                                "vn.com.techcombank.bb.app",
+                                "Techcombank",
+                                "Tài khoản 1903xxx +12,500,000 VND. Nội dung: CONG TY CHUYEN LUONG THANG 12",
+                            )
+                        },
+                        label = { Text("TCB +12,5tr (Lương)", style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
+            }
+        }
+
+        // AI Persona selector
+        item {
+            FinMateCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = ext.aiAccent, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Tính cách Trợ lý AI (Persona)", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = preferences.aiPersona.tagline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    AiPersona.entries.forEachIndexed { idx, p ->
+                        SegmentedButton(
+                            selected = preferences.aiPersona == p,
+                            onClick = { onSetAiPersona(p) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, AiPersona.entries.size),
+                        ) { Text(p.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    }
+                }
             }
         }
 
@@ -369,6 +765,19 @@ fun SettingsSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val fileName = "FinMate_BaoCao_${selectedMonth.storageKey()}.pdf"
+                        pdfExportLauncher.launch(fileName)
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.PictureAsPdf, null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Xuất báo cáo PDF (${selectedMonth.displayLabel()})")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
@@ -473,6 +882,161 @@ fun SettingsSection(
             dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Hủy") } },
         )
     }
+
+    if (showPersonalNlpDialog) {
+        PersonalNlpMemoryDialog(
+            rules = personalNlpRules,
+            onDismiss = { showPersonalNlpDialog = false },
+            onAddRule = onAddPersonalNlpRule,
+            onDeleteRule = onDeletePersonalNlpRule,
+            onClearAll = onClearPersonalNlpRules,
+        )
+    }
+}
+
+@Composable
+private fun ThemePresetTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonalNlpMemoryDialog(
+    rules: List<PersonalNlpRule>,
+    onDismiss: () -> Unit,
+    onAddRule: (String, Category) -> Unit,
+    onDeleteRule: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    val ext = FinMateThemeDefaults.colors
+    var phrase by remember { mutableStateOf("") }
+    var selectedCat by remember { mutableStateOf(Category.AN_UONG) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bộ nhớ tự học cá nhân (Edge AI)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Mỗi khi bạn sửa danh mục giao dịch Chat/OCR hoặc dạy thêm tại đây, AI sẽ ghi nhớ 100% trên máy để lần sau đoán đúng ngay.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = phrase,
+                    onValueChange = { phrase = it },
+                    label = { Text("Cụm từ / tên quán (VD: quán cô Ba)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Category.entries.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCat == cat,
+                            onClick = { selectedCat = cat },
+                            label = { Text(cat.displayName, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (phrase.trim().length >= 2) {
+                            onAddRule(phrase.trim(), selectedCat)
+                            phrase = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Dạy AI ghi nhớ cụm từ này")
+                }
+
+                HorizontalDivider(color = ext.cardBorder)
+                if (rules.isEmpty()) {
+                    Text(
+                        text = "Chưa có cụm từ nào được học. Thử sửa danh mục 1 giao dịch Chat hoặc thêm ngay ở trên!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    rules.forEach { rule ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "\"${rule.displayPhrase}\"",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                    Text(
+                                        text = "→ ${rule.category.displayName} · khớp ${rule.hitCount} lần",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.Delete, "Xóa", tint = ext.expense, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            if (rules.isNotEmpty()) {
+                TextButton(onClick = onClearAll) {
+                    Text("Xóa hết", color = ext.expense)
+                }
+            }
+        },
+    )
 }
 
 @Composable

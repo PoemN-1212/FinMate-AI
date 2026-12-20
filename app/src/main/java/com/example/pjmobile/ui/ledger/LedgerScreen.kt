@@ -1,6 +1,8 @@
 package com.example.pjmobile.ui.ledger
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -38,9 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,9 +56,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.ai.nlp.EdgeNlpStatus
+import com.example.pjmobile.ai.slm.SlmModelStatus
 import com.example.pjmobile.data.local.AppPreferences
+import com.example.pjmobile.data.repository.SplitBillParticipant
+import com.example.pjmobile.domain.model.AiPersona
 import com.example.pjmobile.domain.model.Budget
 import com.example.pjmobile.domain.model.Category
+import com.example.pjmobile.domain.model.DebtRecord
+import com.example.pjmobile.domain.model.PersonalNlpRule
 import com.example.pjmobile.domain.model.RecurringRule
 import com.example.pjmobile.domain.model.SavingGoal
 import com.example.pjmobile.domain.model.SyncUiState
@@ -82,6 +87,7 @@ enum class LedgerSubTab(val label: String) {
     HISTORY("Sổ"),
     BUDGET("Ngân sách"),
     PLANNING("Kế hoạch"),
+    DEBT("Sổ nợ"),
     SETTINGS("Cài đặt"),
 }
 
@@ -94,12 +100,21 @@ fun LedgerScreen(
     historyState: HistoryUiState,
     budgetState: BudgetUiState,
     planningState: PlanningUiState,
+    debtState: DebtUiState,
     preferences: AppPreferences,
     syncState: SyncUiState,
     edgeNlpStatus: EdgeNlpStatus,
+    slmStatus: SlmModelStatus,
+    isImportingSlm: Boolean,
+    personalNlpRules: List<PersonalNlpRule>,
     totalTransactionCount: Int,
     onSyncNow: () -> Unit,
     onRunNlpBenchmark: () -> Unit,
+    onAddPersonalNlpRule: (String, Category) -> Unit,
+    onDeletePersonalNlpRule: (String) -> Unit,
+    onClearPersonalNlpRules: () -> Unit,
+    onImportSlmUri: (Uri) -> Unit,
+    onRemoveSlmModel: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
@@ -131,19 +146,40 @@ fun LedgerScreen(
     onToggleRecurring: (String, Boolean) -> Unit,
     onDeleteRecurring: (String) -> Unit,
     onRunRecurringNow: () -> Unit,
+    onAskAiGoalAdvice: (String) -> Unit,
+    onSaveVietQrProfile: (String, String, String) -> Unit,
+    onSaveDebt: (DebtRecord) -> Unit,
+    onSettleDebt: (String, Boolean, String?) -> Unit,
+    onReopenDebt: (String) -> Unit,
+    onDeleteDebt: (String) -> Unit,
+    onCreateSplitBill: (String, Boolean, List<SplitBillParticipant>, Long, Boolean, Category, String?) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetChristmasMode: (Boolean) -> Unit,
+    onSetSnowfallEnabled: (Boolean) -> Unit,
+    onApplyThemePreset: (AppThemeMode, Boolean, Boolean) -> Unit,
+    onSetDailyReminderEnabled: (Boolean) -> Unit,
+    onSetDailyReminderTime: (Int, Int) -> Unit,
+    onSetBudgetAlertEnabled: (Boolean) -> Unit,
+    onSetRecurringAlertEnabled: (Boolean) -> Unit,
+    onSendTestNotification: () -> Unit,
+    onSetBankAutoLogEnabled: (Boolean) -> Unit,
+    onSimulateBankNotification: (String, String, String) -> Unit,
+    onSetAiPersona: (AiPersona) -> Unit,
     onSetHideBalanceByDefault: (Boolean) -> Unit,
     onSetShowAiDebugBadge: (Boolean) -> Unit,
     onSeedSampleData: () -> Unit,
     onClearAllData: () -> Unit,
+    onExportPdfUri: (Uri) -> Unit,
     onExportCsvUri: (Uri) -> Unit,
     onImportCsvUri: (Uri) -> Unit,
-    onPhase4Hint: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var budgetDialogOpen by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<Budget?>(null) }
+
+    val quickPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri -> if (uri != null) onExportPdfUri(uri) }
 
     Column(
         modifier = modifier
@@ -151,26 +187,54 @@ fun LedgerScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
-            Text(
-                text = "Sổ & Quản lý",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val tabs = LedgerSubTab.entries
-                tabs.forEachIndexed { index, tab ->
-                    SegmentedButton(
-                        selected = selectedSubTab == tab,
-                        onClick = { onSelectSubTab(tab) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Sổ & Quản lý",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                if (selectedSubTab == LedgerSubTab.HISTORY || selectedSubTab == LedgerSubTab.BUDGET) {
+                    TextButton(
+                        onClick = {
+                            quickPdfLauncher.launch("FinMate_BaoCao_${historyState.selectedMonth.storageKey()}.pdf")
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
-                        Text(tab.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Icon(Icons.Rounded.PictureAsPdf, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Xuất PDF", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LedgerSubTab.entries.forEach { tab ->
+                    FilterChip(
+                        selected = selectedSubTab == tab,
+                        onClick = { onSelectSubTab(tab) },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selectedSubTab == tab) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                            )
+                        },
+                    )
+                }
+            }
             if (selectedSubTab == LedgerSubTab.HISTORY || selectedSubTab == LedgerSubTab.BUDGET) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     MonthSelectorBar(
                         yearMonth = historyState.selectedMonth,
@@ -216,16 +280,41 @@ fun LedgerScreen(
                 onToggleRecurring = onToggleRecurring,
                 onDeleteRecurring = onDeleteRecurring,
                 onRunRecurringNow = onRunRecurringNow,
+                onAskAiGoalAdvice = onAskAiGoalAdvice,
+                modifier = Modifier.weight(1f),
+            )
+            LedgerSubTab.DEBT -> DebtSection(
+                state = debtState,
+                wallets = planningState.wallets.map { it.wallet },
+                masked = preferences.hideBalance,
+                vietQrBankBin = preferences.vietQrBankBin,
+                vietQrAccountNumber = preferences.vietQrAccountNumber,
+                vietQrAccountName = preferences.vietQrAccountName,
+                onSaveVietQrProfile = onSaveVietQrProfile,
+                onSaveDebt = onSaveDebt,
+                onSettleDebt = onSettleDebt,
+                onReopenDebt = onReopenDebt,
+                onDeleteDebt = onDeleteDebt,
+                onCreateSplitBill = onCreateSplitBill,
                 modifier = Modifier.weight(1f),
             )
             LedgerSubTab.SETTINGS -> SettingsSection(
                 user = user,
+                selectedMonth = historyState.selectedMonth,
                 preferences = preferences,
                 syncState = syncState,
                 edgeNlpStatus = edgeNlpStatus,
+                slmStatus = slmStatus,
+                isImportingSlm = isImportingSlm,
+                personalNlpRules = personalNlpRules,
                 totalTransactionCount = totalTransactionCount,
                 onSyncNow = onSyncNow,
                 onRunNlpBenchmark = onRunNlpBenchmark,
+                onAddPersonalNlpRule = onAddPersonalNlpRule,
+                onDeletePersonalNlpRule = onDeletePersonalNlpRule,
+                onClearPersonalNlpRules = onClearPersonalNlpRules,
+                onImportSlmUri = onImportSlmUri,
+                onRemoveSlmModel = onRemoveSlmModel,
                 onOpenAdminConsole = onOpenAdminConsole,
                 onBootstrapFirstAdmin = onBootstrapFirstAdmin,
                 onUpdateProfile = onUpdateProfile,
@@ -236,13 +325,23 @@ fun LedgerScreen(
                 onLogout = onLogout,
                 onSetThemeMode = onSetThemeMode,
                 onSetChristmasMode = onSetChristmasMode,
+                onSetSnowfallEnabled = onSetSnowfallEnabled,
+                onApplyThemePreset = onApplyThemePreset,
+                onSetDailyReminderEnabled = onSetDailyReminderEnabled,
+                onSetDailyReminderTime = onSetDailyReminderTime,
+                onSetBudgetAlertEnabled = onSetBudgetAlertEnabled,
+                onSetRecurringAlertEnabled = onSetRecurringAlertEnabled,
+                onSendTestNotification = onSendTestNotification,
+                onSetBankAutoLogEnabled = onSetBankAutoLogEnabled,
+                onSimulateBankNotification = onSimulateBankNotification,
+                onSetAiPersona = onSetAiPersona,
                 onSetHideBalanceByDefault = onSetHideBalanceByDefault,
                 onSetShowAiDebugBadge = onSetShowAiDebugBadge,
                 onSeedSampleData = onSeedSampleData,
                 onClearAllData = onClearAllData,
+                onExportPdfUri = onExportPdfUri,
                 onExportCsvUri = onExportCsvUri,
                 onImportCsvUri = onImportCsvUri,
-                onPhase4Hint = onPhase4Hint,
                 modifier = Modifier.weight(1f),
             )
         }

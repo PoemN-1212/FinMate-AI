@@ -3,6 +3,8 @@ package com.example.pjmobile.data.repository
 import com.example.pjmobile.data.local.FinMateDatabase
 import com.example.pjmobile.data.local.entity.BudgetEntity
 import com.example.pjmobile.data.local.entity.ChatMessageEntity
+import com.example.pjmobile.data.local.entity.DebtEntity
+import com.example.pjmobile.data.local.entity.NlpCorrectionEntity
 import com.example.pjmobile.data.local.entity.RecurringRuleEntity
 import com.example.pjmobile.data.local.entity.SavingGoalEntity
 import com.example.pjmobile.data.local.entity.TransactionEntity
@@ -14,6 +16,8 @@ import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.CategorySummary
 import com.example.pjmobile.domain.model.ChatMessage
 import com.example.pjmobile.domain.model.ChatSender
+import com.example.pjmobile.domain.model.DebtRecord
+import com.example.pjmobile.domain.model.DebtType
 import com.example.pjmobile.domain.model.MonthlyTotal
 import com.example.pjmobile.domain.model.RecurringFrequency
 import com.example.pjmobile.domain.model.RecurringRule
@@ -21,6 +25,7 @@ import com.example.pjmobile.domain.model.SavingGoal
 import com.example.pjmobile.domain.model.SyncStatus
 import com.example.pjmobile.domain.model.TimeBounds
 import com.example.pjmobile.domain.model.Transaction
+import com.example.pjmobile.domain.model.TransactionMood
 import com.example.pjmobile.domain.model.TransactionSource
 import com.example.pjmobile.domain.model.TransactionType
 import com.example.pjmobile.domain.model.Wallet
@@ -34,9 +39,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.Calendar
 
+data class SplitBillParticipant(
+    val name: String,
+    val shareAmount: Long,
+)
+
 class FinanceRepository(
     private val db: FinMateDatabase,
     private val syncEngine: SyncEngine,
+    private val onTransactionSaved: (suspend (userId: String, tx: Transaction) -> Unit)? = null,
+    private val onBalanceChanged: (() -> Unit)? = null,
 ) {
     private val walletDao = db.walletDao()
     private val txDao = db.transactionDao()
@@ -44,6 +56,8 @@ class FinanceRepository(
     private val goalDao = db.savingGoalDao()
     private val recurringDao = db.recurringRuleDao()
     private val chatDao = db.chatMessageDao()
+    private val debtDao = db.debtDao()
+    private val nlpCorrectionDao = db.nlpCorrectionDao()
 
     // ==================== WALLETS ====================
 
@@ -209,6 +223,23 @@ class FinanceRepository(
     suspend fun getDefaultWalletName(userId: String): String =
         walletDao.getActiveOnce(userId).firstOrNull()?.name ?: "Tiền mặt"
 
+    suspend fun getTotalBalanceOnce(userId: String): Long {
+        val wallets = walletDao.getActiveOnce(userId)
+        val txs = txDao.getAllActiveOnce(userId)
+        val base = wallets.sumOf { it.initialBalance }
+        val flow = txs.sumOf { tx ->
+            when (TransactionType.fromCode(tx.type)) {
+                TransactionType.INCOME -> tx.amount
+                TransactionType.EXPENSE -> -tx.amount
+                TransactionType.TRANSFER -> 0L
+            }
+        }
+        return base + flow
+    }
+
+    suspend fun getSavingGoalsOnce(userId: String): List<SavingGoal> =
+        goalDao.getActiveOnce(userId).map { it.toDomain() }
+
     suspend fun saveTransaction(userId: String, tx: Transaction): Transaction {
         val now = System.currentTimeMillis()
         val resolvedWalletId = tx.walletId ?: walletDao.getActiveOnce(userId).firstOrNull()?.id
@@ -224,13 +255,17 @@ class FinanceRepository(
             timestamp = tx.timestamp,
             source = tx.source.name,
             receiptUrl = tx.receiptUrl,
+            mood = tx.mood?.name,
             updatedAt = now,
             deletedAt = null,
             syncStatus = SyncStatus.PENDING.name,
         )
         txDao.upsert(entity)
         syncEngine.scheduleBackgroundSync()
-        return entity.toDomain()
+        val domain = entity.toDomain()
+        onTransactionSaved?.invoke(userId, domain)
+        onBalanceChanged?.invoke()
+        return domain
     }
 
     suspend fun insertAllTransactions(userId: String, list: List<Transaction>): Int {
@@ -250,6 +285,7 @@ class FinanceRepository(
                 timestamp = tx.timestamp,
                 source = tx.source.name,
                 receiptUrl = tx.receiptUrl,
+                mood = tx.mood?.name,
                 updatedAt = now + idx,
                 deletedAt = null,
                 syncStatus = SyncStatus.PENDING.name,
@@ -257,6 +293,7 @@ class FinanceRepository(
         }
         txDao.upsertAll(entities)
         syncEngine.scheduleBackgroundSync()
+        onBalanceChanged?.invoke()
         return entities.size
     }
 
@@ -266,6 +303,7 @@ class FinanceRepository(
         txDao.upsert(existing.copy(deletedAt = now, updatedAt = now, syncStatus = SyncStatus.PENDING.name))
         chatDao.unlinkTransaction(userId, transactionId, now)
         syncEngine.scheduleBackgroundSync()
+        onBalanceChanged?.invoke()
     }
 
     // ==================== BUDGETS ====================
@@ -485,7 +523,10 @@ class FinanceRepository(
                 ),
             )
         }
-        if (generated > 0) syncEngine.scheduleBackgroundSync()
+        if (generated > 0) {
+            syncEngine.scheduleBackgroundSync()
+            onBalanceChanged?.invoke()
+        }
         return generated
     }
 
@@ -560,6 +601,148 @@ class FinanceRepository(
         syncEngine.scheduleBackgroundSync()
     }
 
+    // ==================== DEBTS & SPLIT BILL ====================
+
+    fun observeDebts(userId: String): Flow<List<DebtRecord>> =
+        debtDao.observeActive(userId).map { list -> list.map { it.toDomain() } }
+
+    suspend fun getDebtsOnce(userId: String): List<DebtRecord> =
+        debtDao.getActiveOnce(userId).map { it.toDomain() }
+
+    suspend fun saveDebt(userId: String, debt: DebtRecord) {
+        val now = System.currentTimeMillis()
+        val existing = debtDao.getById(debt.id)
+        debtDao.upsert(
+            DebtEntity(
+                id = debt.id,
+                userId = userId,
+                personName = debt.personName.trim(),
+                amount = debt.amount,
+                type = debt.type.name,
+                note = debt.note.trim(),
+                groupTitle = debt.groupTitle?.trim()?.takeIf { it.isNotEmpty() },
+                dueDate = debt.dueDate,
+                isSettled = debt.isSettled,
+                settledAt = debt.settledAt,
+                linkedTransactionId = debt.linkedTransactionId,
+                createdAt = existing?.createdAt ?: debt.createdAt,
+                updatedAt = now,
+                deletedAt = null,
+                syncStatus = SyncStatus.PENDING.name,
+            ),
+        )
+        syncEngine.scheduleBackgroundSync(userId)
+    }
+
+    suspend fun settleDebt(
+        userId: String,
+        debtId: String,
+        recordTransaction: Boolean,
+        walletId: String?,
+    ): DebtRecord? {
+        val existing = debtDao.getById(debtId) ?: return null
+        val now = System.currentTimeMillis()
+        val debtType = DebtType.fromCode(existing.type)
+        var linkedTxId = existing.linkedTransactionId
+        if (recordTransaction) {
+            val txType = if (debtType == DebtType.LEND) TransactionType.INCOME else TransactionType.EXPENSE
+            val txCat = if (debtType == DebtType.LEND) Category.THU_NHAP else Category.KHAC
+            val notePrefix = if (debtType == DebtType.LEND) "Thu nợ từ ${existing.personName}" else "Trả nợ cho ${existing.personName}"
+            val fullNote = if (existing.note.isNotBlank()) "$notePrefix (${existing.note})" else notePrefix
+            val savedTx = saveTransaction(
+                userId = userId,
+                tx = Transaction(
+                    amount = existing.amount,
+                    type = txType,
+                    category = txCat,
+                    note = fullNote.take(90),
+                    timestamp = now,
+                    source = TransactionSource.DEBT,
+                    walletId = walletId,
+                ),
+            )
+            linkedTxId = savedTx.id
+        }
+        val updated = existing.copy(
+            isSettled = true,
+            settledAt = now,
+            linkedTransactionId = linkedTxId,
+            updatedAt = now,
+            syncStatus = SyncStatus.PENDING.name,
+        )
+        debtDao.upsert(updated)
+        syncEngine.scheduleBackgroundSync(userId)
+        return updated.toDomain()
+    }
+
+    suspend fun reopenDebt(debtId: String) {
+        val existing = debtDao.getById(debtId) ?: return
+        val now = System.currentTimeMillis()
+        debtDao.upsert(existing.copy(isSettled = false, settledAt = null, updatedAt = now, syncStatus = SyncStatus.PENDING.name))
+        syncEngine.scheduleBackgroundSync(existing.userId)
+    }
+
+    suspend fun deleteDebt(debtId: String) {
+        val existing = debtDao.getById(debtId) ?: return
+        val now = System.currentTimeMillis()
+        debtDao.upsert(existing.copy(deletedAt = now, updatedAt = now, syncStatus = SyncStatus.PENDING.name))
+        syncEngine.scheduleBackgroundSync(existing.userId)
+    }
+
+    suspend fun createSplitBill(
+        userId: String,
+        billTitle: String,
+        paidByMe: Boolean,
+        participants: List<SplitBillParticipant>,
+        myShareAmount: Long,
+        logMyShareAsExpense: Boolean,
+        category: Category,
+        walletId: String?,
+    ): Int {
+        val now = System.currentTimeMillis()
+        val cleanTitle = billTitle.trim().ifBlank { "Chia tiền nhóm" }
+        val valid = participants.filter { it.name.isNotBlank() && it.shareAmount > 0L }
+        val debtType = if (paidByMe) DebtType.LEND else DebtType.BORROW
+        val entities = valid.mapIndexed { idx, p ->
+            DebtEntity(
+                id = newUuid(),
+                userId = userId,
+                personName = p.name.trim(),
+                amount = p.shareAmount,
+                type = debtType.name,
+                note = "Chia bill: $cleanTitle",
+                groupTitle = cleanTitle,
+                dueDate = now + 7L * 24L * 3600_000L,
+                isSettled = false,
+                settledAt = null,
+                linkedTransactionId = null,
+                createdAt = now + idx,
+                updatedAt = now + idx,
+                deletedAt = null,
+                syncStatus = SyncStatus.PENDING.name,
+            )
+        }
+        if (entities.isNotEmpty()) {
+            debtDao.upsertAll(entities)
+            syncEngine.scheduleBackgroundSync(userId)
+        }
+        if (logMyShareAsExpense && myShareAmount > 0L) {
+            saveTransaction(
+                userId = userId,
+                tx = Transaction(
+                    amount = myShareAmount,
+                    type = TransactionType.EXPENSE,
+                    category = category,
+                    note = "$cleanTitle (Phần của mình)",
+                    timestamp = now,
+                    source = TransactionSource.DEBT,
+                    walletId = walletId,
+                ),
+            )
+        }
+        return entities.size
+    }
+
     // ==================== SAMPLE DATA & RESET ====================
 
     suspend fun seedSampleData(userId: String, fullName: String): Int {
@@ -598,24 +781,29 @@ class FinanceRepository(
             Transaction(amount = 1_500_000, type = TransactionType.TRANSFER, category = Category.KHAC, note = "Rút tiền mặt chi tiêu tuần", timestamp = ts(0, 2, 14, 0), source = TransactionSource.MANUAL, walletId = bankId, toWalletId = cashId),
             Transaction(amount = 1_200_000, type = TransactionType.TRANSFER, category = Category.KHAC, note = "Nạp ví MoMo", timestamp = ts(0, 3, 9, 15), source = TransactionSource.MANUAL, walletId = bankId, toWalletId = eWalletId),
 
-            // Expenses (with a realistic spike in AN_UONG so Anomaly Detection shines!)
-            Transaction(amount = 2_400_000, type = TransactionType.EXPENSE, category = Category.HOA_DON, note = "Tiền phòng trọ tháng ${currentYm.month}", timestamp = ts(0, 2, 19, 0), source = TransactionSource.RECURRING, walletId = bankId),
-            Transaction(amount = 340_000, type = TransactionType.EXPENSE, category = Category.HOA_DON, note = "Tiền điện nước & wifi", timestamp = ts(0, 3, 20, 15), source = TransactionSource.OCR, walletId = eWalletId),
-            Transaction(amount = 450_000, type = TransactionType.EXPENSE, category = Category.HOC_TAP, note = "Sách chuyên ngành Android & Edge AI", timestamp = recentDay(8, 14, 20), source = TransactionSource.OCR, walletId = bankId),
-            Transaction(amount = 320_000, type = TransactionType.EXPENSE, category = Category.MUA_SAM, note = "Áo khoác gió Uniqlo", timestamp = recentDay(6, 17, 45), source = TransactionSource.OCR, walletId = bankId),
-            Transaction(amount = 460_000, type = TransactionType.EXPENSE, category = Category.MUA_SAM, note = "Bách Hóa Xanh & đồ gia dụng", timestamp = recentDay(3, 18, 30), source = TransactionSource.OCR, walletId = eWalletId),
-            Transaction(amount = 190_000, type = TransactionType.EXPENSE, category = Category.GIAI_TRI, note = "Vé xem phim CGV cuối tuần", timestamp = recentDay(5, 19, 30), source = TransactionSource.MANUAL, walletId = eWalletId),
-            Transaction(amount = 75_000, type = TransactionType.EXPENSE, category = Category.DI_CHUYEN, note = "Đổ xăng A95 đầy bình", timestamp = recentDay(4, 7, 30), source = TransactionSource.CHAT, walletId = cashId),
-            Transaction(amount = 42_000, type = TransactionType.EXPENSE, category = Category.DI_CHUYEN, note = "GrabBike đi học", timestamp = recentDay(2, 7, 15), source = TransactionSource.CHAT, walletId = eWalletId),
+            // Expenses (covers all 9 categories + AUTO_BANK/OCR/CHAT/MANUAL/RECURRING/DEBT + Latte Factor + Stress Mood + Weekend Night Heatmap + Anomaly spike!)
+            Transaction(amount = 2_400_000, type = TransactionType.EXPENSE, category = Category.HOA_DON, note = "Tiền phòng trọ tháng ${currentYm.month}", timestamp = ts(0, 2, 19, 0), source = TransactionSource.RECURRING, walletId = bankId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 340_000, type = TransactionType.EXPENSE, category = Category.HOA_DON, note = "Tiền điện nước & wifi", timestamp = ts(0, 3, 20, 15), source = TransactionSource.OCR, walletId = eWalletId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 450_000, type = TransactionType.EXPENSE, category = Category.HOC_TAP, note = "Sách chuyên ngành Android & Edge AI", timestamp = recentDay(8, 14, 20), source = TransactionSource.OCR, walletId = bankId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 320_000, type = TransactionType.EXPENSE, category = Category.MUA_SAM, note = "Áo khoác gió Uniqlo Shopee", timestamp = recentDay(6, 21, 15), source = TransactionSource.AUTO_BANK, walletId = bankId, mood = TransactionMood.STRESS),
+            Transaction(amount = 460_000, type = TransactionType.EXPENSE, category = Category.MUA_SAM, note = "Bách Hóa Xanh & đồ gia dụng", timestamp = recentDay(3, 18, 30), source = TransactionSource.OCR, walletId = eWalletId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 145_000, type = TransactionType.EXPENSE, category = Category.MUA_SAM, note = "Săn sale ốp lưng & phụ kiện TikTok Shop", timestamp = recentDay(2, 22, 10), source = TransactionSource.AUTO_BANK, walletId = eWalletId, mood = TransactionMood.STRESS),
+            Transaction(amount = 190_000, type = TransactionType.EXPENSE, category = Category.GIAI_TRI, note = "Vé xem phim CGV cuối tuần", timestamp = recentDay(5, 20, 30), source = TransactionSource.MANUAL, walletId = eWalletId, mood = TransactionMood.SOCIAL),
+            Transaction(amount = 115_000, type = TransactionType.EXPENSE, category = Category.SUC_KHOE, note = "Mua vitamin & thuốc cảm nhà thuốc Long Châu", timestamp = recentDay(7, 17, 10), source = TransactionSource.MANUAL, walletId = cashId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 75_000, type = TransactionType.EXPENSE, category = Category.DI_CHUYEN, note = "Đổ xăng A95 đầy bình", timestamp = recentDay(4, 7, 30), source = TransactionSource.CHAT, walletId = cashId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 42_000, type = TransactionType.EXPENSE, category = Category.DI_CHUYEN, note = "GrabBike đi học sáng", timestamp = recentDay(2, 7, 15), source = TransactionSource.AUTO_BANK, walletId = eWalletId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 58_000, type = TransactionType.EXPENSE, category = Category.DI_CHUYEN, note = "Đặt Xanh SM về nhà trời mưa", timestamp = recentDay(1, 21, 45), source = TransactionSource.CHAT, walletId = eWalletId, mood = TransactionMood.STRESS),
 
-            // Food (creates a 5-day active streak + 1 clear anomaly spike!)
-            Transaction(amount = 55_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cơm trưa văn phòng", timestamp = recentDay(4, 12, 15), source = TransactionSource.MANUAL, walletId = cashId),
-            Transaction(amount = 48_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Phở bò tái nạm", timestamp = recentDay(3, 8, 10), source = TransactionSource.CHAT, walletId = cashId),
-            Transaction(amount = 65_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cơm tấm sườn bì chả", timestamp = recentDay(2, 12, 20), source = TransactionSource.CHAT, walletId = cashId),
-            Transaction(amount = 45_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Trà sữa Phúc Long", timestamp = recentDay(1, 15, 30), source = TransactionSource.CHAT, walletId = eWalletId),
-            Transaction(amount = 680_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Tiệc lẩu hải sản liên hoan nhóm", timestamp = recentDay(1, 20, 0), source = TransactionSource.OCR, walletId = bankId),
-            Transaction(amount = 45_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Sáng ăn bún bò Huế", timestamp = recentDay(0, 7, 20), source = TransactionSource.CHAT, walletId = cashId),
-            Transaction(amount = 35_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cà phê sữa đá Highlands", timestamp = recentDay(0, 8, 30), source = TransactionSource.MANUAL, walletId = eWalletId),
+            // Food (creates a 6-day active streak + strong Latte Factor + Mood Stress > Essential + 1 Z-score anomaly spike!)
+            Transaction(amount = 55_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cơm trưa văn phòng", timestamp = recentDay(5, 12, 15), source = TransactionSource.MANUAL, walletId = cashId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 52_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Trà sữa Katinat chiều", timestamp = recentDay(4, 15, 20), source = TransactionSource.CHAT, walletId = eWalletId, mood = TransactionMood.HAPPY),
+            Transaction(amount = 48_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Phở bò tái nạm", timestamp = recentDay(3, 8, 10), source = TransactionSource.CHAT, walletId = cashId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 65_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cơm tấm sườn bì chả", timestamp = recentDay(2, 12, 20), source = TransactionSource.CHAT, walletId = cashId, mood = TransactionMood.HAPPY),
+            Transaction(amount = 62_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Trà sữa Phúc Long giải stress", timestamp = recentDay(1, 21, 15), source = TransactionSource.AUTO_BANK, walletId = eWalletId, mood = TransactionMood.STRESS),
+            Transaction(amount = 680_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Tiệc lẩu hải sản liên hoan nhóm", timestamp = recentDay(1, 20, 0), source = TransactionSource.DEBT, walletId = bankId, mood = TransactionMood.SOCIAL),
+            Transaction(amount = 45_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Sáng ăn bún bò Huế", timestamp = recentDay(0, 7, 20), source = TransactionSource.CHAT, walletId = cashId, mood = TransactionMood.ESSENTIAL),
+            Transaction(amount = 55_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Cà phê sữa đá Highlands", timestamp = recentDay(0, 8, 30), source = TransactionSource.AUTO_BANK, walletId = eWalletId, mood = TransactionMood.STRESS),
+            Transaction(amount = 38_000, type = TransactionType.EXPENSE, category = Category.AN_UONG, note = "Ăn vặt bánh tráng & nước GS25", timestamp = recentDay(0, 16, 15), source = TransactionSource.MANUAL, walletId = cashId, mood = TransactionMood.HAPPY),
 
             // Previous 2 months for 6-month chart
             Transaction(amount = 9_000_000, type = TransactionType.INCOME, category = Category.THU_NHAP, note = "Lương & trợ cấp", timestamp = ts(-1, 2, 9, 0), source = TransactionSource.MANUAL, walletId = bankId),
@@ -627,17 +815,18 @@ class FinanceRepository(
         )
         insertAllTransactions(userId, txs)
 
-        // Budgets
-        upsertBudget(userId, Category.AN_UONG, 1_100_000L, currentYm)
-        upsertBudget(userId, Category.MUA_SAM, 700_000L, currentYm)
+        // Budgets (shows Safe green, Near 80% warning, and Over 100% red!)
+        upsertBudget(userId, Category.AN_UONG, 1_200_000L, currentYm)
+        upsertBudget(userId, Category.MUA_SAM, 800_000L, currentYm)
         upsertBudget(userId, Category.DI_CHUYEN, 400_000L, currentYm)
         upsertBudget(userId, Category.HOA_DON, 3_000_000L, currentYm)
+        upsertBudget(userId, Category.GIAI_TRI, 350_000L, currentYm)
 
-        // Saving goals
+        // Saving goals (with explicit deadlines for AI Goal Coach!)
         saveGoal(
             userId,
             SavingGoal(
-                name = "Mua Laptop đồ án",
+                name = "Mua Laptop đồ án AI",
                 targetAmount = 20_000_000L,
                 currentAmount = 9_500_000L,
                 deadlineTimestamp = ts(6, 1, 0, 0),
@@ -649,13 +838,23 @@ class FinanceRepository(
             SavingGoal(
                 name = "Quỹ dự phòng khẩn cấp",
                 targetAmount = 10_000_000L,
-                currentAmount = 6_200_000L,
+                currentAmount = 6_800_000L,
                 deadlineTimestamp = ts(4, 1, 0, 0),
                 colorHex = "#2563EB",
             ),
         )
+        saveGoal(
+            userId,
+            SavingGoal(
+                name = "Du lịch Đà Lạt cùng nhóm",
+                targetAmount = 5_000_000L,
+                currentAmount = 1_200_000L,
+                deadlineTimestamp = now + 45L * 24L * 3600_000L,
+                colorHex = "#D97706",
+            ),
+        )
 
-        // Recurring rule (next month's rent)
+        // Recurring rules
         val nextMonthCal = Calendar.getInstance().apply {
             add(Calendar.MONTH, 1)
             set(Calendar.DAY_OF_MONTH, 2)
@@ -675,8 +874,104 @@ class FinanceRepository(
                 active = true,
             ),
         )
+        saveRecurringRule(
+            userId,
+            RecurringRule(
+                walletId = eWalletId,
+                title = "Gói Internet & 4G hàng tháng",
+                amount = 220_000L,
+                type = TransactionType.EXPENSE,
+                category = Category.HOA_DON,
+                frequency = RecurringFrequency.MONTHLY,
+                nextRunTimestamp = nextMonthCal.timeInMillis + 2L * 86_400_000L,
+                active = true,
+            ),
+        )
+
+        // Sample Debts (Split Bill & Peer Loan — ready for Offline VietQR & Settle!)
+        debtDao.upsertAll(
+            listOf(
+                DebtEntity(
+                    id = newUuid(),
+                    userId = userId,
+                    personName = "Minh Khôi",
+                    amount = 170_000L,
+                    type = DebtType.LEND.name,
+                    note = "Chia bill: Tiệc lẩu hải sản nhóm đồ án",
+                    groupTitle = "Tiệc lẩu hải sản",
+                    dueDate = now + 5L * 24L * 3600_000L,
+                    isSettled = false,
+                    createdAt = now - 86_400_000L,
+                    updatedAt = now,
+                ),
+                DebtEntity(
+                    id = newUuid(),
+                    userId = userId,
+                    personName = "Hoàng Nam",
+                    amount = 170_000L,
+                    type = DebtType.LEND.name,
+                    note = "Chia bill: Tiệc lẩu hải sản nhóm đồ án",
+                    groupTitle = "Tiệc lẩu hải sản",
+                    dueDate = now + 5L * 24L * 3600_000L,
+                    isSettled = false,
+                    createdAt = now - 86_000_000L,
+                    updatedAt = now + 1,
+                ),
+                DebtEntity(
+                    id = newUuid(),
+                    userId = userId,
+                    personName = "Ngọc Anh",
+                    amount = 55_000L,
+                    type = DebtType.BORROW.name,
+                    note = "Đặt chung trà sữa Phúc Long",
+                    groupTitle = null,
+                    dueDate = now + 3L * 24L * 3600_000L,
+                    isSettled = false,
+                    createdAt = now - 43_200_000L,
+                    updatedAt = now + 2,
+                ),
+                DebtEntity(
+                    id = newUuid(),
+                    userId = userId,
+                    personName = "Thanh Thảo",
+                    amount = 250_000L,
+                    type = DebtType.LEND.name,
+                    note = "Ứng tiền in áo nhóm thuyết trình",
+                    groupTitle = "Áo nhóm đồ án",
+                    dueDate = now - 2L * 86_400_000L,
+                    isSettled = true,
+                    settledAt = now - 86_400_000L,
+                    createdAt = now - 5L * 86_400_000L,
+                    updatedAt = now + 3,
+                ),
+            ),
+        )
+
+        // Sample Personal NLP Corrections (On-Device Personalization memory)
+        val sampleNlp = listOf(
+            Triple("cf chieu", "cf chiều", Category.AN_UONG),
+            Triple("gui xe truong", "gửi xe trường", Category.DI_CHUYEN),
+            Triple("in tai lieu do an", "in tài liệu đồ án", Category.HOC_TAP),
+        )
+        sampleNlp.forEachIndexed { idx, (norm, display, cat) ->
+            if (nlpCorrectionDao.findExact(userId, norm) == null) {
+                nlpCorrectionDao.upsert(
+                    NlpCorrectionEntity(
+                        id = newUuid(),
+                        userId = userId,
+                        normalizedPhrase = norm,
+                        displayPhrase = display,
+                        intent = "LOG_EXPENSE",
+                        category = cat.name,
+                        hitCount = 4 - idx,
+                        updatedAt = now + idx,
+                    ),
+                )
+            }
+        }
 
         ensureWelcomeChat(userId, fullName)
+        syncEngine.scheduleBackgroundSync(userId)
         return txs.size
     }
 
@@ -687,8 +982,10 @@ class FinanceRepository(
         goalDao.softDeleteAll(userId, now)
         recurringDao.softDeleteAll(userId, now)
         chatDao.softDeleteAll(userId, now)
+        debtDao.softDeleteAll(userId, now)
         ensureDefaultWallets(userId)
         ensureWelcomeChat(userId, fullName)
         syncEngine.scheduleBackgroundSync()
+        onBalanceChanged?.invoke()
     }
 }

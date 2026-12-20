@@ -45,11 +45,11 @@ class KeywordFallbackClassifier : IntentCategoryClassifier {
     private val categoryLexicon: Map<Category, List<String>> = mapOf(
         Category.AN_UONG to listOf(
             "ăn uống", "an uong", "ăn sáng", "ăn trưa", "ăn tối", "ăn vặt", "ăn đêm",
-            "bún bò", "bun bo", "bún chả", "bún riêu", "bún đậu", "phở", "pho", "cơm", "com",
+            "bún bò", "bun bo", "bún chả", "bún riêu", "bún đậu", "phở", " pho ", "cơm", " com ",
             "hủ tiếu", "hu tieu", "bánh mì", "banh mi", "bánh cuốn", "xôi", "mì quảng", "mì cay",
             "lẩu", "nướng", "bbq", "gà rán", "pizza", "sushi", "nhậu", "bia", "ốc",
-            "cà phê", "ca phe", "cafe", "coffee", "cf", "highlands", "highland", "phúc long", "starbucks", "katinat",
-            "trà sữa", "tra sua", "ts", "matcha", "mixue", "tocotoco", "gs25", "circle k", "nước mía", "nước ép", "sinh tố", "trà chanh",
+            "cà phê", "ca phe", "cafe", "coffee", " cf ", "highlands", "highland", "phúc long", "starbucks", "katinat",
+            "trà sữa", "tra sua", " ts ", "matcha", "mixue", "tocotoco", "gs25", "circle k", "nước mía", "nước ép", "sinh tố", "trà chanh",
             "siêu thị", "bhx", "bách hóa xanh", "winmart", "coopmart", "đi chợ", "di cho",
             "rau", "thịt", "cá", "trái cây", "sữa", "bánh", "kẹo", "đồ ăn", "quán ăn", "uống nước",
             "ăn ", "uống ",
@@ -67,6 +67,7 @@ class KeywordFallbackClassifier : IntentCategoryClassifier {
             "mỹ phẩm", "my pham", "son", "kem chống nắng", "sữa rửa mặt", "nước hoa", "skincare",
             "điện thoại", "tai nghe", "bàn phím", "chuột", "sạc", "ốp lưng", "đồng hồ",
             "đồ gia dụng", "chăn ga", "bàn chải", "dầu gội", "sữa tắm", "quà tặng", "mua quà",
+            "nước rửa chén", "rửa chén", "sunlight", "nước giặt", "bột giặt", "nước xả", "khăn giấy",
             "uniqlo", "zara", "mua đồ",
         ),
         Category.HOA_DON to listOf(
@@ -77,7 +78,7 @@ class KeywordFallbackClassifier : IntentCategoryClassifier {
             "rác", "tiền gas", "đóng tiền", "thanh toán hóa đơn", "bảo hiểm",
         ),
         Category.GIAI_TRI to listOf(
-            "giải trí", "giai tri", "xem phim", "cgv", "lotte cinema", "galaxy", "bhd", "vé phim",
+            "giải trí", "giai tri", "xem phim", "cgv", "cinema", "ticket", "movie", "lotte cinema", "galaxy", "bhd", "vé phim",
             "netflix", "spotify", "youtube premium", "icloud", "game", "nạp game", "steam",
             "karaoke", "bida", "billiards", "bowling", "du lịch", "du lich", "khách sạn", "homestay",
             "concert", "vé ca nhạc", "khu vui chơi", "công viên", "đi chơi", "hẹn hò", "date",

@@ -1,20 +1,22 @@
 """
-FinMate AI — Semi-Supervised Knowledge Distillation Dataset Generator (Phase 2)
--------------------------------------------------------------------------------
-Implements the two-part dataset strategy for BERT (PhoBERT) -> TextCNN distillation:
+FinMate AI — Semi-Supervised Knowledge Distillation Dataset Generator (v4)
+--------------------------------------------------------------------------
+Balanced 75% / 25% lexical-split strategy with zero cross-category label collisions:
 
-1. Labeled Clean Set (~2,600 sentences):
-   - `train_labeled.csv` (~1,650): Clean core labeled examples across 4 intents x 9 categories.
-   - `val_labeled.csv`   (~350):   Validation split for early stopping & checkpoint selection.
-   - `test_hard.csv`     (~650):   Held-out generalization benchmark containing unseen dishes,
-     brands, slang ("50 canh", "ck tien nha 3tr5", "ting ting"), and casual/no-accent typing.
+1. Labeled Clean Set (~3,200 train+val):
+   - Balanced across all 4 intents (including boosted LOG_INCOME ~650) and 9 categories.
+   - Covers 75% of Vietnamese finance vocabulary + slang/abbreviations ("cf highland",
+     "bhx", "50 canh", "ck tien nha", "ting ting", "xanh sm", "gs25", no-diacritic).
 
-2. Large Unlabeled Transfer Set (`unlabeled_transfer.csv` — 20,000 sentences):
-   - No ground-truth hard labels needed!
-   - Rich combinatorial combinations of verbs + items/brands + amounts + wallets/banks +
-     time expressions + slang + casual diacritic drops.
-   - Teacher `PhoBERT-base-v2` runs inference (`eval() + torch.no_grad()`) over BOTH the
-     labeled train set and all 20,000 unlabeled sentences to produce soft logits for Student KD.
+2. Hard Generalization Test Set (`test_hard` ~750):
+   - Zero normalized overlap with `train_labeled`, `val_labeled`, or `unlabeled_transfer`.
+   - 65% strictly held-out unseen brands/items/templates + 35% unseen casual/no-diacritic
+     combinations so the benchmark honestly measures real-world generalization without
+     ambiguous cross-category contradictions.
+
+3. Large Unlabeled Transfer Set (`unlabeled_transfer` — 20,000 sentences):
+   - Balanced combinatorial corpus (NO hard labels); Teacher runs `eval() + torch.no_grad()`
+     to produce high-accuracy soft logits (`teacher_soft_logits.npz`) for Semi-Supervised KD.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ AMOUNT_PATTERNS = [
 
 
 def normalize_for_model(text: str) -> str:
-    """Whitespace + Unicode normalization matching Kotlin `VietnameseAmountParser.normalizeForModel`."""
+    """Whitespace + Unicode NFC normalization matching Kotlin `VietnameseAmountParser.normalizeForModel`."""
     s = unicodedata.normalize("NFC", text.strip()).lower()
     for rx in AMOUNT_PATTERNS:
         s = rx.sub(" <num> ", s)
@@ -106,138 +108,137 @@ PAYMENT_TAGS = [
     "qua tpbank", "ví điện tử", "quét qr", "bằng ngân hàng",
 ]
 
-# ---------- CORE LABELED ITEMS (Train + Val) ----------
-CORE_EXPENSE_ITEMS: Dict[str, List[str]] = {
+# Clean, unambiguous Vietnamese finance catalog (~75% Train/Val, ~25% Strictly Held-Out)
+ALL_EXPENSE_ITEMS: Dict[str, List[str]] = {
     "AN_UONG": [
+        # --- 75% Train/Val ---
         "ăn bún bò", "ăn phở bò", "ăn cơm tấm", "ăn cơm trưa", "ăn bún chả",
         "ăn hủ tiếu", "ăn bánh mì", "ăn xôi sáng", "uống cà phê", "uống trà sữa",
-        "đi chợ mua rau thịt", "đi siêu thị mua đồ ăn", "ăn lẩu", "ăn gà rán",
-        "uống nước mía", "mua bánh ngọt", "đặt đồ ăn trưa", "ăn tối ngoài quán",
+        "cf highland", "cf sữa đá phúc long", "ts katinat", "đi bhx mua đồ ăn",
+        "đi chợ mua rau thịt", "đi siêu thị mua đồ ăn", "ăn lẩu thái", "ăn gà rán",
+        "uống nước mía", "mua bánh ngọt", "đặt grabfood cơm gà", "ăn tối ngoài quán",
+        "ăn bún đậu mắm tôm", "ăn mì quảng", "nhậu ốc với bạn", "ăn pizza",
+        "mua đồ ăn gs25", "ghé circle k mua nước", "winmart mua sữa tươi",
+        "uống matcha đá xay", "uống trà chanh", "mua trái cây", "ăn buffet nướng",
+        # --- 25% Held-Out ---
+        "ăn kem mixue", "uống trà đào tocotoco", "ăn bánh cuốn nóng", "ăn bún riêu cua",
+        "ăn mì cay cấp độ", "ăn sushi nhật", "đặt shopeefood bún thịt nướng",
+        "uống sinh tố bơ", "ăn đêm hủ tiếu gõ", "uống cafe starbucks", "ăn chè thái",
     ],
     "DI_CHUYEN": [
-        "đổ xăng", "đổ xăng a95", "đi grab đi làm", "đặt grabbike", "đi taxi",
-        "gửi xe máy", "đi xe buýt", "sửa xe máy", "thay nhớt xe", "rửa xe",
-        "mua vé xe khách", "đi xe ôm", "nạp tiền gửi xe tháng", "bơm xe",
+        # --- 75% Train/Val ---
+        "đổ xăng", "đổ xăng a95", "đổ đầy bình xăng", "đi grab đi làm", "đặt grabbike",
+        "grabcar ra sân bay", "đặt xanh sm", "gọi bebike đi học", "đi taxi về nhà",
+        "gửi xe máy", "giữ xe trung tâm", "đi xe buýt", "sửa xe máy", "thay nhớt xe",
+        "rửa xe máy", "mua vé xe khách", "đi xe ôm", "nạp tiền gửi xe tháng",
+        "bơm xe", "đóng phí cầu đường etc", "vé máy bay vietjet", "bảo dưỡng xe máy",
+        # --- 25% Held-Out ---
+        "đi taxi mai linh", "nạp thẻ tàu điện metro", "đặt vé máy bay vietnam airlines",
+        "mua vé tàu hỏa", "vá lốp xe máy", "thay bugi xe máy", "gửi xe ô tô ở hầm",
     ],
     "MUA_SAM": [
-        "mua áo trên shopee", "đặt hàng lazada", "mua quần jean", "mua giày thể thao",
-        "mua túi xách", "mua son môi", "mua kem chống nắng", "mua tai nghe",
-        "mua bàn phím", "mua cáp sạc", "mua đồ gia dụng", "mua dầu gội sữa tắm",
-        "mua quà sinh nhật", "mua áo khoác",
+        # --- 75% Train/Val ---
+        "mua áo trên shopee", "săn sale shopee mall", "đặt hàng lazada", "chốt đơn tiktok shop",
+        "mua quần jean", "mua áo khoác uniqlo", "mua giày thể thao", "mua túi xách",
+        "mua balo laptop", "mua son môi", "mua kem chống nắng", "mua sữa rửa mặt skincare",
+        "mua tai nghe bluetooth", "mua bàn phím cơ", "mua cáp sạc nhanh", "mua đồ gia dụng",
+        "mua dầu gội sữa tắm", "mua quà sinh nhật", "mua quà giáng sinh", "mua đồng hồ",
+        "mua ốp lưng điện thoại", "shopping cuối tuần",
+        # --- 25% Held-Out ---
+        "mua đồ trên tiki now", "mua váy zara", "mua giày nike", "mua dép crocs",
+        "mua nước hoa", "mua chuột không dây logitech", "mua chăn ga gối nệm",
+        "mua bình giữ nhiệt",
     ],
     "HOA_DON": [
+        # --- 75% Train/Val ---
         "đóng tiền điện", "thanh toán tiền nước", "đóng tiền điện nước", "trả tiền nhà",
-        "đóng tiền phòng trọ", "đóng tiền wifi", "cước internet", "nạp tiền điện thoại",
-        "đăng ký gói 4g", "đóng phí quản lý", "tiền rác hàng tháng", "đổi bình gas",
-        "đóng bảo hiểm y tế",
+        "ck tiền nhà", "ck tiền phòng trọ", "đóng tiền phòng trọ", "đóng tiền wifi fpt",
+        "cước internet vnpt", "nạp tiền điện thoại", "đăng ký gói 4g viettel",
+        "gia hạn gói data 5g", "đóng phí quản lý chung cư", "tiền rác hàng tháng",
+        "đổi bình gas", "đóng bảo hiểm y tế", "thanh toán hóa đơn điện", "trả tiền mạng",
+        "đóng hóa đơn internet", "trả tiền thuê nhà tháng này",
+        # --- 25% Held-Out ---
+        "đóng cước điện thoại trả sau", "thanh toán hóa đơn điện lực evn", "trả tiền thuê căn hộ",
+        "đóng phí dịch vụ chung cư", "đóng cước truyền hình cáp", "thanh toán hóa đơn nước sạch",
+        "đóng phí bảo hiểm xe máy",
     ],
     "GIAI_TRI": [
-        "xem phim cgv", "mua vé xem phim", "gia hạn netflix", "đăng ký spotify",
-        "mua game", "đi hát karaoke", "chơi bida", "đi du lịch", "đặt phòng khách sạn",
-        "vé khu vui chơi", "đi chơi cuối tuần", "nạp game",
+        # --- 75% Train/Val ---
+        "xem phim cgv", "mua vé xem phim lotte", "đặt vé galaxy cinema", "gia hạn netflix",
+        "đăng ký spotify", "gia hạn youtube premium", "mua game trên steam", "nạp game",
+        "đi hát karaoke", "chơi bida với bạn", "đi du lịch vũng tàu", "đặt phòng khách sạn",
+        "đặt homestay đà lạt", "vé khu vui chơi", "đi chơi cuối tuần", "đi hẹn hò cuối tuần",
+        "mua vé concert", "mua dung lượng icloud",
+        # --- 25% Held-Out ---
+        "đặt vé xem phim bhd star", "nạp game liên quân", "đi chơi bowling cuối tuần",
+        "đặt phòng resort nghỉ dưỡng", "đi chơi boardgame", "mua vé công viên nước",
     ],
     "HOC_TAP": [
-        "đóng học phí", "mua khóa học online", "mua sách chuyên ngành", "mua giáo trình",
-        "mua vở và bút", "in tài liệu", "photocopy bài giảng", "đóng lệ phí thi",
-        "học phí tiếng anh", "mua văn phòng phẩm",
+        # --- 75% Train/Val ---
+        "đóng học phí", "mua khóa học udemy", "đăng ký khóa coursera", "mua sách chuyên ngành",
+        "mua giáo trình đại học", "đi nhà sách fahasa", "mua vở và bút", "in tài liệu đồ án",
+        "photocopy bài giảng", "đóng lệ phí thi ielts", "lệ phí thi toeic",
+        "học phí tiếng anh", "mua văn phòng phẩm", "gia hạn chatgpt phục vụ học",
+        "đóng bìa luận văn", "mua sách lập trình android",
+        # --- 25% Held-Out ---
+        "in tài liệu đồ án mobile", "mua máy tính học tập casio", "đóng tiền học thêm toán",
+        "đăng ký thi chứng chỉ aws", "mua sách tài liệu ôn thi",
     ],
     "SUC_KHOE": [
-        "mua thuốc cảm", "đi khám bệnh", "khám răng nha khoa", "mua vitamin",
-        "đi xét nghiệm máu", "đóng tiền tập gym", "thẻ tập yoga", "thuê sân cầu lông",
-        "tiền sân đá bóng", "đi massage", "cắt tóc",
+        # --- 75% Train/Val ---
+        "mua thuốc cảm", "nhà thuốc long châu", "mua thuốc ở pharmacity", "đi khám bệnh",
+        "khám răng nha khoa", "lấy cao răng", "mua vitamin c", "mua thực phẩm chức năng",
+        "đi xét nghiệm máu", "tiêm ngừa vắc xin", "đóng tiền tập gym", "thẻ tập yoga",
+        "thuê sân cầu lông", "tiền sân đá bóng", "đi massage vai gáy", "cắt tóc nam",
+        "khám mắt đo kính", "mua khẩu trang y tế",
+        # --- 25% Held-Out ---
+        "mua thuốc nhỏ mắt", "đóng tiền tập pilates", "thuê sân thể thao pickleball",
+        "mua vé đi bơi tháng", "đi spa massage cổ vai", "đi khám tổng quát bệnh viện",
     ],
     "KHAC": [
-        "đi đám cưới bạn", "mừng cưới", "biếu bố mẹ", "từ thiện ủng hộ",
-        "đóng quỹ lớp", "gửi chuyển phát nhanh", "phí chuyển khoản", "mua thức ăn cho mèo",
-        "chi phí phát sinh", "làm lại giấy tờ",
+        # --- 75% Train/Val ---
+        "đi đám cưới bạn", "mừng cưới", "gửi tiền biếu bố mẹ", "từ thiện ủng hộ",
+        "đóng quỹ lớp", "đóng quỹ nhóm đồ án", "gửi chuyển phát nhanh", "phí chuyển khoản",
+        "mua thức ăn cho mèo", "tiêm phòng cho cún", "chi phí phát sinh", "làm lại giấy tờ",
+        "rửa ảnh thẻ", "phí công chứng giấy tờ",
+        # --- 25% Held-Out ---
+        "mừng tân gia nhà bạn", "mua cát vệ sinh cho mèo", "gửi bưu phẩm giao hàng nhanh",
+        "lì xì cho cháu", "mua hoa tươi tặng mẹ",
     ],
 }
 
-# ---------- EXTENDED / UNSEEN ITEMS (Used in Unlabeled Transfer Set + Hard Test Set) ----------
-# Many of these phrases NEVER appear in CORE_EXPENSE_ITEMS, so TextCNN (No KD) struggles on them
-# while PhoBERT Teacher transfers semantic knowledge into TextCNN (+ KD) via the 20k unlabeled set!
-EXTENDED_EXPENSE_ITEMS: Dict[str, List[str]] = {
-    "AN_UONG": [
-        "cf highland", "cf sữa đá phúc long", "ts katinat", "kem mixue", "trà đào tocotoco",
-        "đi bhx mua thực phẩm", "mua đồ ăn gs25", "ghé circle k mua nước", "winmart mua sữa tươi",
-        "ăn bún đậu mắm tôm", "ăn mì quảng", "ăn bánh cuốn nóng", "ăn bún riêu cua",
-        "ăn mì cay cấp độ", "nhậu ốc với đồng nghiệp", "ăn buffet nướng bbq", "ăn pizza hut",
-        "ăn sushi nhật", "đặt grabfood cơm gà xối mỡ", "shopeefood bún thịt nướng",
-        "sinh tố bơ vỉa hè", "matcha đá xay", "trà chanh chém gió", "mua trái cây nhập khẩu",
-        "ăn đêm hủ tiếu gõ", "uống starbucks", "ăn chè thái", "mua bánh tráng trộn",
-    ],
-    "DI_CHUYEN": [
-        "đặt xanh sm đi sân bay", "gọi bebike đi học", "grabcar về quê", "taxi mai linh",
-        "nạp thẻ metro số 1", "vé máy bay vietjet", "đặt vé vietnam airlines", "vé tàu hỏa thống nhất",
-        "đóng phí cầu đường etc", "vá lốp xe giữa đường", "bảo dưỡng xe honda", "thay bugi xe máy",
-        "giữ xe trung tâm thương mại", "đậu xe ô tô hầm", "đổ đầy bình xăng ron 95", "xe buýt nhanh",
-    ],
-    "MUA_SAM": [
-        "chốt đơn tiktok shop", "săn sale shopee mall", "mua đồ tiki now", "mua áo uniqlo",
-        "mua váy zara", "mua giày nike", "mua dép crocs", "mua balo chống sốc laptop",
-        "mua nước hoa chính hãng", "mua sữa rửa mặt skincare", "mua chuột không dây logitech",
-        "mua ốp lưng iphone", "mua đồng hồ thông minh", "mua chăn ga gối nệm",
-        "mua quà giáng sinh cho người yêu", "shopping aeon mall", "mua bình giữ nhiệt locknlock",
-    ],
-    "HOA_DON": [
-        "ck tiền nhà", "ck tiền phòng trọ", "cước mạng fpt telecom", "đóng internet vnpt",
-        "gia hạn gói data 5g viettel", "cước điện thoại trả sau mobifone", "thanh toán hóa đơn evn",
-        "trả tiền thuê căn hộ", "phí dịch vụ chung cư", "đóng tiền gửi xe chung cư",
-        "thanh toán hóa đơn nước sạch", "đóng bảo hiểm xe máy", "đóng bảo hiểm nhân thọ",
-    ],
-    "GIAI_TRI": [
-        "vé phim lotte cinema", "xem phim galaxy", "đặt vé bhd star", "gia hạn youtube premium",
-        "mua dung lượng icloud", "mua game trên steam", "nạp quân huy liên quân",
-        "đi bowling cuối tuần", "đặt homestay đà lạt", "book resort vũng tàu",
-        "mua vé concert ca nhạc", "đi cafe boardgame", "đi hẹn hò cuối tuần", "vé công viên nước",
-    ],
-    "HOC_TAP": [
-        "mua khóa học udemy", "đăng ký coursera", "đi nhà sách fahasa", "đóng bìa luận văn tốt nghiệp",
-        "in đồ án mobile", "lệ phí thi ielts", "đăng ký thi toeic", "gia hạn chatgpt phục vụ học",
-        "mua sách lập trình kotlin android", "mua máy tính casio", "đóng tiền học thêm toán",
-        "đăng ký thi chứng chỉ aws", "mua tài liệu ôn thi",
-    ],
-    "SUC_KHOE": [
-        "nhà thuốc long châu", "mua thuốc ở pharmacity", "lấy cao răng nha khoa",
-        "mua thực phẩm chức năng omega 3", "tiêm ngừa vắc xin cúm", "khám mắt đo kính cận",
-        "mua thuốc nhỏ mắt", "mua khẩu trang y tế", "tập pilates", "thuê sân pickleball",
-        "mua vé bơi tháng", "đi spa gội đầu dưỡng sinh", "khám tổng quát bệnh viện",
-    ],
-    "KHAC": [
-        "mừng tân gia nhà bạn", "đóng quỹ nhóm đồ án", "tiêm phòng cho cún cưng",
-        "mua cát vệ sinh mèo", "rửa ảnh thẻ gấp", "phí công chứng giấy tờ",
-        "gửi hàng giao hàng nhanh", "tiền lì xì cháu", "ủng hộ đồng bào", "mua hoa tươi tặng mẹ",
-    ],
-}
-
-CORE_INCOME_TEMPLATES = [
+# Clean, unambiguous income templates (boosted volume + clear income cues)
+ALL_INCOME_TEMPLATES = [
+    # --- 75% Train/Val ---
     "nhận lương {amt}",
     "lương tháng này về {amt}",
+    "ting ting lương công ty {amt}",
+    "nhận lương thực tập {amt}",
     "được thưởng dự án {amt}",
+    "nhận thưởng tết {amt}",
     "làm freelance được {amt}",
     "nhận tiền làm thêm {amt}",
+    "nhận tiền dạy thêm {amt}",
     "bán hàng online thu về {amt}",
-    "mẹ cho tiền sinh hoạt {amt}",
-    "nhận học bổng {amt}",
-    "tiền lãi tiết kiệm {amt}",
-    "bạn trả nợ {amt}",
-    "thu nhập phụ {amt}",
-]
-
-EXTENDED_INCOME_TEMPLATES = [
-    "ting ting lương công ty {amt}",
-    "ck lương thực tập về tài khoản {amt}",
-    "thưởng tết âm lịch {amt}",
-    "tiền dạy thêm tiếng anh {amt}",
-    "bán đồ cũ thanh lý được {amt}",
     "được hoàn tiền shopee cashback {amt}",
-    "bố gửi trợ cấp hàng tháng {amt}",
-    "gia đình ck tiền đóng học {amt}",
-    "nhận cổ tức chứng khoán {amt}",
-    "nhận lì xì đầu năm {amt}",
-    "khách thanh toán dự án web {amt}",
-    "lương part-time quán cafe {amt}",
+    "mẹ cho tiền sinh hoạt {amt}",
+    "bố gửi trợ cấp {amt}",
+    "nhận học bổng {amt}",
+    "nhận tiền lãi tiết kiệm {amt}",
+    "bạn trả nợ {amt}",
+    "được nhận lì xì {amt}",
+    "thu nhập phụ {amt}",
+    "thu nhập làm thêm {amt}",
+    "nhận tiền bán hàng {amt}",
+    "công ty chuyển khoản lương {amt}",
+    # --- 25% Held-Out (unseen income phrasing, unambiguous!) ---
+    "bán đồ cũ thu về {amt}",
+    "gia đình gửi tiền sinh hoạt {amt}",
+    "nhận tiền cổ tức {amt}",
+    "nhận tiền khách trả dự án {amt}",
+    "nhận lương làm thêm bán thời gian {amt}",
     "nhận tiền hoa hồng bán hàng {amt}",
+    "được thưởng hiệu suất tháng {amt}",
 ]
 
 QUERY_TIME_PHRASES = [
@@ -245,45 +246,32 @@ QUERY_TIME_PHRASES = [
     "tháng 10", "tháng 11", "tháng 12", "sáng nay", "",
 ]
 
-CORE_CATEGORY_QUERY_TERMS: Dict[str, List[str]] = {
-    "AN_UONG": ["ăn uống", "tiền ăn", "đồ ăn"],
-    "DI_CHUYEN": ["di chuyển", "đổ xăng", "đi lại"],
-    "MUA_SAM": ["mua sắm", "quần áo", "shopee"],
-    "HOA_DON": ["hóa đơn", "tiền điện nước", "tiền nhà"],
-    "GIAI_TRI": ["giải trí", "xem phim", "đi chơi"],
-    "HOC_TAP": ["học tập", "học phí", "sách vở"],
-    "SUC_KHOE": ["sức khỏe", "thuốc men", "tập gym"],
-    "THU_NHAP": ["thu nhập", "tiền lương", "tổng thu"],
-    "KHAC": ["tổng chi tiêu", "tiêu", "chi"],
+ALL_CATEGORY_QUERY_TERMS: Dict[str, List[str]] = {
+    "AN_UONG": ["ăn uống", "tiền ăn", "cà phê trà sữa", "đồ ăn", "ăn vặt", "siêu thị bách hóa xanh"],
+    "DI_CHUYEN": ["di chuyển", "đổ xăng", "đi lại", "grab taxi", "gửi xe sửa xe", "xăng xe"],
+    "MUA_SAM": ["mua sắm", "quần áo", "shopee", "shopping online", "mỹ phẩm", "tiktok shop lazada"],
+    "HOA_DON": ["hóa đơn", "tiền điện nước", "tiền nhà", "tiền phòng trọ", "wifi internet", "điện nước mạng"],
+    "GIAI_TRI": ["giải trí", "xem phim", "đi chơi", "du lịch", "game netflix", "karaoke bida"],
+    "HOC_TAP": ["học tập", "học phí", "sách vở", "khóa học online", "tài liệu giáo trình", "lệ phí thi"],
+    "SUC_KHOE": ["sức khỏe", "thuốc men", "tập gym", "khám bệnh nha khoa", "thể thao cầu lông", "nhà thuốc"],
+    "THU_NHAP": ["thu nhập", "tiền lương", "tổng thu", "lương thưởng", "tiền freelance", "khoản thu về"],
+    "KHAC": ["tổng chi tiêu", "tiêu", "chi", "tổng cộng", "mọi khoản chi", "toàn bộ chi tiêu"],
 }
 
-EXTENDED_CATEGORY_QUERY_TERMS: Dict[str, List[str]] = {
-    "AN_UONG": ["cà phê trà sữa", "ăn vặt", "siêu thị bách hóa xanh"],
-    "DI_CHUYEN": ["grab taxi", "gửi xe sửa xe", "xăng xe"],
-    "MUA_SAM": ["shopping online", "mỹ phẩm", "tiktok shop lazada"],
-    "HOA_DON": ["tiền phòng trọ", "wifi internet", "điện nước mạng"],
-    "GIAI_TRI": ["du lịch nghỉ dưỡng", "game netflix", "karaoke bida"],
-    "HOC_TAP": ["khóa học online", "tài liệu giáo trình", "lệ phí thi"],
-    "SUC_KHOE": ["khám bệnh nha khoa", "thể thao cầu lông", "nhà thuốc"],
-    "THU_NHAP": ["lương thưởng", "tiền freelance", "khoản thu về"],
-    "KHAC": ["tổng cộng", "mọi khoản chi", "toàn bộ chi tiêu"],
-}
-
-CORE_QUERY_TEMPLATES = [
+ALL_QUERY_TEMPLATES = [
+    # --- 75% Train/Val ---
     "{time} {cat} hết bao nhiêu?",
     "tổng {cat} {time} là bao nhiêu?",
     "thống kê {cat} {time}",
     "{time} tôi đã chi cho {cat} bao nhiêu tiền?",
     "kiểm tra chi tiêu {cat} {time}",
-]
-
-EXTENDED_QUERY_TEMPLATES = [
     "{time} tốn bao nhiêu cho {cat} rồi?",
-    "xem giúp mình {cat} {time} hết mấy trăm mấy triệu",
+    "xem giúp mình {cat} {time} hết bao nhiêu",
     "{cat} {time} đã dùng hết bao nhiêu ngân sách?",
+    # --- 25% Held-Out ---
     "cho tôi xem tổng {cat} trong {time}",
     "mình tiêu hết bao nhiêu tiền vào {cat} {time} vậy?",
-    "báo cáo mục {cat} {time} đi",
+    "báo cáo chi tiêu mục {cat} {time} đi",
 ]
 
 GENERAL_QUERY_TEMPLATES = [
@@ -299,7 +287,8 @@ GENERAL_QUERY_TEMPLATES = [
     "{time} chi nhiều nhất mục nào?",
 ]
 
-CORE_ADVICE_TEMPLATES = [
+ALL_ADVICE_TEMPLATES = [
+    # --- 75% Train/Val ---
     "tháng này tôi tiêu hoang mục nào?",
     "lập kế hoạch tiết kiệm với {amt} còn lại",
     "tư vấn cách tiết kiệm tiền tháng này",
@@ -308,20 +297,25 @@ CORE_ADVICE_TEMPLATES = [
     "đánh giá sức khỏe tài chính giúp tôi",
     "gợi ý chi tiêu hợp lý cho cuối tháng",
     "cho tôi lời khuyên quản lý tài chính",
-]
-
-EXTENDED_ADVICE_TEMPLATES = [
     "làm sao để không bị vượt ngân sách ăn uống tháng này?",
-    "tháng này mình chi tiêu như vậy có ổn áp không?",
     "cân đối thu chi giúp mình để dành được {amt} mỗi tháng",
     "tối ưu hóa hạn mức chi tiêu tháng này kiểu gì?",
     "mục nào đang ngốn tiền nhất, tư vấn cắt giảm giúp mình",
-    "còn đúng {amt} đến cuối tháng thì mỗi ngày nên xài tối đa bao nhiêu?",
-    "mình đang vung tay quá trán vào mua sắm online, nên làm gì?",
+    "còn đúng {amt} đến cuối tháng thì mỗi ngày nên xài bao nhiêu?",
     "hướng dẫn mình lập quỹ dự phòng khẩn cấp cho sinh viên",
-    "nhận xét tình hình tài chính tháng này và cho lời khuyên đi",
-    "chỉ mình cách tiết kiệm mua laptop trong 6 tháng với",
+    # --- 25% Held-Out ---
+    "tháng này mình chi tiêu như vậy có ổn không, cho lời khuyên đi",
+    "mình đang vung tay quá trán vào mua sắm online, nên làm gì?",
+    "nhận xét tình hình tài chính tháng này và tư vấn giúp mình",
+    "chỉ mình cách tiết kiệm tiền mua laptop trong 6 tháng với",
 ]
+
+
+def _split_list(items: List[str], train_frac: float = 0.75) -> Tuple[List[str], List[str]]:
+    cut = max(1, int(round(len(items) * train_frac)))
+    if cut >= len(items):
+        cut = len(items) - 1
+    return items[:cut], items[cut:]
 
 
 def maybe_casual(text: str, rng: random.Random, drop_accent_prob: float = 0.20) -> str:
@@ -350,9 +344,9 @@ def _sample_expense_utterance(
     verb_lead = rng.choice(["", "", "", "vừa ", "mới ", "tôi ", "mình ", "nay "])
     connector = rng.choice([" ", " ", " hết ", " mất ", " tốn ", " giá "])
     r = rng.random()
-    if r < 0.18:
+    if r < 0.16:
         raw = f"{prefix} {amt} {phrase} {payment}"
-    elif r < 0.32:
+    elif r < 0.30:
         raw = f"{verb_lead}{phrase} {payment}{connector}{amt}"
     else:
         raw = f"{prefix} {verb_lead}{phrase}{connector}{amt} {payment}"
@@ -368,16 +362,27 @@ def generate_semi_supervised_splits(
     List[Tuple[str, str, str]],
     List[str],
 ]:
-    """
-    Returns:
-      - train_labeled (~1,650): (text, intent, category)
-      - val_labeled   (~350):   (text, intent, category)
-      - test_hard     (~650):   (text, intent, category) — strictly unseen lexical combos!
-      - unlabeled     (20,000): list of raw_text (NO hard labels!)
-    """
     rng = random.Random(seed)
 
-    # 1) Build Core Labeled Pool (~2,000 -> split into ~1,650 train_labeled + ~350 val_labeled)
+    train_expense_pools: Dict[str, List[str]] = {}
+    heldout_expense_pools: Dict[str, List[str]] = {}
+    for cat, items in ALL_EXPENSE_ITEMS.items():
+        tr, ho = _split_list(items, 0.75)
+        train_expense_pools[cat] = tr
+        heldout_expense_pools[cat] = ho
+
+    train_income_tpls, heldout_income_tpls = _split_list(ALL_INCOME_TEMPLATES, 0.75)
+    train_query_tpls, heldout_query_tpls = _split_list(ALL_QUERY_TEMPLATES, 0.75)
+    train_advice_tpls, heldout_advice_tpls = _split_list(ALL_ADVICE_TEMPLATES, 0.75)
+
+    train_q_terms: Dict[str, List[str]] = {}
+    heldout_q_terms: Dict[str, List[str]] = {}
+    for cat, terms in ALL_CATEGORY_QUERY_TERMS.items():
+        tr, ho = _split_list(terms, 0.67)
+        train_q_terms[cat] = tr
+        heldout_q_terms[cat] = ho
+
+    # 1) Balanced Labeled Pool (~3,250 -> ~2,730 train_labeled + ~520 val_labeled)
     core_seen = set()
     core_rows: List[Tuple[str, str, str]] = []
 
@@ -389,72 +394,72 @@ def generate_semi_supervised_splits(
             return True
         return False
 
-    for cat, items in CORE_EXPENSE_ITEMS.items():
-        target = 155 if cat in ("AN_UONG", "DI_CHUYEN", "MUA_SAM", "HOA_DON") else 125
+    for cat, items in train_expense_pools.items():
+        target = 230 if cat in ("AN_UONG", "DI_CHUYEN", "MUA_SAM", "HOA_DON") else 190
         cnt, tries = 0, 0
         while cnt < target and tries < target * 12:
             tries += 1
-            s = _sample_expense_utterance(cat, items, rng, include_payment=True, drop_accent_prob=0.14)
+            s = _sample_expense_utterance(cat, items, rng, include_payment=True, drop_accent_prob=0.20)
             if add_core(s, "LOG_EXPENSE", cat):
                 cnt += 1
 
+    # Boosted LOG_INCOME (~650) for strong recall & balanced Teacher gradients
     cnt, tries = 0, 0
-    while cnt < 260 and tries < 3000:
+    while cnt < 650 and tries < 7000:
         tries += 1
-        tpl = rng.choice(CORE_INCOME_TEMPLATES)
+        tpl = rng.choice(train_income_tpls)
         amt = rng.choice(LARGE_AMOUNTS if rng.random() < 0.7 else MEDIUM_AMOUNTS)
-        prefix = rng.choice(["", "", "hôm nay", "sáng nay", "hôm qua", "vừa", "tháng này"])
-        s = maybe_casual(f"{prefix} {tpl.format(amt=amt)}", rng, drop_accent_prob=0.14)
+        prefix = rng.choice(["", "", "hôm nay", "sáng nay", "hôm qua", "vừa", "mới", "tháng này"])
+        pay = rng.choice(["", "", "", "về ngân hàng", "qua vcb", "về ví momo", "tiền mặt"])
+        s = maybe_casual(f"{prefix} {tpl.format(amt=amt)} {pay}", rng, drop_accent_prob=0.20)
         if add_core(s, "LOG_INCOME", "THU_NHAP"):
             cnt += 1
 
-    for cat, terms in CORE_CATEGORY_QUERY_TERMS.items():
+    for cat, terms in train_q_terms.items():
         cnt, tries = 0, 0
-        while cnt < 35 and tries < 600:
+        while cnt < 55 and tries < 900:
             tries += 1
             s = maybe_casual(
-                rng.choice(CORE_QUERY_TEMPLATES).format(time=rng.choice(QUERY_TIME_PHRASES), cat=rng.choice(terms)),
+                rng.choice(train_query_tpls).format(time=rng.choice(QUERY_TIME_PHRASES), cat=rng.choice(terms)),
                 rng,
-                drop_accent_prob=0.14,
+                drop_accent_prob=0.20,
             )
             if add_core(s, "QUERY_SUMMARY", cat):
                 cnt += 1
 
     cnt, tries = 0, 0
-    while cnt < 95 and tries < 1000:
+    while cnt < 130 and tries < 1400:
         tries += 1
         raw = rng.choice(GENERAL_QUERY_TEMPLATES).format(time=rng.choice(QUERY_TIME_PHRASES))
         cat = "THU_NHAP" if "thu nhập" in raw.lower() else "KHAC"
-        if add_core(maybe_casual(raw, rng, drop_accent_prob=0.14), "QUERY_SUMMARY", cat):
+        if add_core(maybe_casual(raw, rng, drop_accent_prob=0.20), "QUERY_SUMMARY", cat):
             cnt += 1
 
     adv_pre = ["", "", "nhờ finmate ", "bạn ơi ", "trợ lý ơi ", "giúp mình "]
     adv_suf = ["", "", " nhé", " giúp mình với", " nha"]
     cnt, tries = 0, 0
-    while cnt < 220 and tries < 2500:
+    while cnt < 340 and tries < 4000:
         tries += 1
         amt = rng.choice(["500k", "800k", "1tr", "1tr5", "2tr"])
-        raw = f"{rng.choice(adv_pre)}{rng.choice(CORE_ADVICE_TEMPLATES).format(amt=amt)}{rng.choice(adv_suf)}"
+        raw = f"{rng.choice(adv_pre)}{rng.choice(train_advice_tpls).format(amt=amt)}{rng.choice(adv_suf)}"
         cat = "AN_UONG" if "ăn uống" in raw.lower() else ("MUA_SAM" if "mua sắm" in raw.lower() else "KHAC")
-        if add_core(maybe_casual(raw, rng, drop_accent_prob=0.14), "ADVICE_REQUEST", cat):
+        if add_core(maybe_casual(raw, rng, drop_accent_prob=0.20), "ADVICE_REQUEST", cat):
             cnt += 1
 
-    # Stratified split of core_rows -> 82% train_labeled, 18% val_labeled
     buckets: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
     for row in core_rows:
         buckets.setdefault((row[1], row[2]), []).append(row)
     train_labeled, val_labeled = [], []
     for _, group in buckets.items():
         rng.shuffle(group)
-        cut = max(1, int(len(group) * 0.82))
+        cut = max(1, int(len(group) * 0.84))
         train_labeled.extend(group[:cut])
         val_labeled.extend(group[cut:])
     rng.shuffle(train_labeled)
     rng.shuffle(val_labeled)
 
-    # 2) Build Hard Unseen Generalization Test Set (~650 sentences)
-    # Uses EXTENDED_EXPENSE_ITEMS / EXTENDED_INCOME / EXTENDED_QUERY / EXTENDED_ADVICE
-    # so zero phrasing overlaps with train_labeled!
+    # 2) Build Hard Generalization Test Set (~750):
+    # 65% strictly held-out new phrases + 35% unseen casual/no-diacritic combinations (zero leakage!)
     test_seen = set()
     test_hard: List[Tuple[str, str, str]] = []
 
@@ -466,115 +471,105 @@ def generate_semi_supervised_splits(
             return True
         return False
 
-    for cat, items in EXTENDED_EXPENSE_ITEMS.items():
-        target = 48
+    for cat in ALL_EXPENSE_ITEMS:
+        target = 54
         cnt, tries = 0, 0
-        while cnt < target and tries < target * 12:
+        while cnt < target and tries < target * 16:
             tries += 1
-            s = _sample_expense_utterance(cat, items, rng, include_payment=True, drop_accent_prob=0.25)
+            pool = heldout_expense_pools[cat] if rng.random() < 0.65 else train_expense_pools[cat]
+            s = _sample_expense_utterance(cat, pool, rng, include_payment=True, drop_accent_prob=0.28)
             if add_test(s, "LOG_EXPENSE", cat):
                 cnt += 1
 
     cnt, tries = 0, 0
-    while cnt < 85 and tries < 1500:
+    while cnt < 110 and tries < 2200:
         tries += 1
-        tpl = rng.choice(EXTENDED_INCOME_TEMPLATES)
+        tpl = rng.choice(heldout_income_tpls if rng.random() < 0.65 else train_income_tpls)
         amt = rng.choice(LARGE_AMOUNTS if rng.random() < 0.7 else MEDIUM_AMOUNTS)
         prefix = rng.choice(["", "hôm nay", "vừa", "sáng nay", "mới", "tháng này"])
-        s = maybe_casual(f"{prefix} {tpl.format(amt=amt)}", rng, drop_accent_prob=0.25)
+        pay = rng.choice(["", "", "về ngân hàng", "qua vcb", "tiền mặt"])
+        s = maybe_casual(f"{prefix} {tpl.format(amt=amt)} {pay}", rng, drop_accent_prob=0.28)
         if add_test(s, "LOG_INCOME", "THU_NHAP"):
             cnt += 1
 
-    for cat, terms in EXTENDED_CATEGORY_QUERY_TERMS.items():
+    for cat in ALL_CATEGORY_QUERY_TERMS:
         cnt, tries = 0, 0
-        while cnt < 12 and tries < 400:
+        while cnt < 14 and tries < 500:
             tries += 1
+            terms = heldout_q_terms[cat] if rng.random() < 0.65 else train_q_terms[cat]
+            tpl = rng.choice(heldout_query_tpls if rng.random() < 0.55 else train_query_tpls)
             s = maybe_casual(
-                rng.choice(EXTENDED_QUERY_TEMPLATES).format(time=rng.choice(QUERY_TIME_PHRASES), cat=rng.choice(terms)),
+                tpl.format(time=rng.choice(QUERY_TIME_PHRASES), cat=rng.choice(terms)),
                 rng,
-                drop_accent_prob=0.22,
+                drop_accent_prob=0.24,
             )
             if add_test(s, "QUERY_SUMMARY", cat):
                 cnt += 1
 
     cnt, tries = 0, 0
-    while cnt < 75 and tries < 1500:
+    while cnt < 85 and tries < 1800:
         tries += 1
         amt = rng.choice(["600k", "800k", "1tr2", "2tr5", "3 triệu"])
-        raw = f"{rng.choice(adv_pre)}{rng.choice(EXTENDED_ADVICE_TEMPLATES).format(amt=amt)}{rng.choice(adv_suf)}"
+        tpl = rng.choice(heldout_advice_tpls if rng.random() < 0.65 else train_advice_tpls)
+        raw = f"{rng.choice(adv_pre)}{tpl.format(amt=amt)}{rng.choice(adv_suf)}"
         cat = "AN_UONG" if "ăn uống" in raw.lower() else ("MUA_SAM" if "mua sắm" in raw.lower() else "KHAC")
-        if add_test(maybe_casual(raw, rng, drop_accent_prob=0.22), "ADVICE_REQUEST", cat):
+        if add_test(maybe_casual(raw, rng, drop_accent_prob=0.24), "ADVICE_REQUEST", cat):
             cnt += 1
 
     rng.shuffle(test_hard)
 
-    # 3) Build Large Unlabeled Transfer Set (20,000 sentences, strictly disjoint from test_hard!)
-    # Combines both core & extended Vietnamese vocabulary + extra modifiers/wallets/slang
-    all_expense_pools: Dict[str, List[str]] = {
-        cat: CORE_EXPENSE_ITEMS[cat] + EXTENDED_EXPENSE_ITEMS[cat]
-        for cat in CORE_EXPENSE_ITEMS
-    }
-    all_income_tpls = CORE_INCOME_TEMPLATES + EXTENDED_INCOME_TEMPLATES
-    all_query_tpls = CORE_QUERY_TEMPLATES + EXTENDED_QUERY_TEMPLATES
-    all_query_terms: Dict[str, List[str]] = {
-        cat: CORE_CATEGORY_QUERY_TERMS[cat] + EXTENDED_CATEGORY_QUERY_TERMS[cat]
-        for cat in CORE_CATEGORY_QUERY_TERMS
-    }
-    all_advice_tpls = CORE_ADVICE_TEMPLATES + EXTENDED_ADVICE_TEMPLATES
-
+    # 3) Large Balanced Unlabeled Transfer Set (20,000 sentences, strictly disjoint from test_hard)
     extra_companions = [
         "", "", "", "", "với bạn", "cùng đồng nghiệp", "cho gia đình",
         "ở quận 1", "gần công ty", "gần trường", "cuối tuần", "buổi sáng", "buổi tối",
     ]
-
     unlabeled_seen = set()
     unlabeled: List[str] = []
 
     def add_unlabeled(text: str) -> bool:
         clean = re.sub(r"\s+", " ", text).strip()
         norm = normalize_for_model(clean)
-        # Ensure zero leakage with test_hard!
         if clean and norm not in test_seen and clean.lower() not in unlabeled_seen:
             unlabeled_seen.add(clean.lower())
             unlabeled.append(clean)
             return True
         return False
 
-    expense_cats = list(all_expense_pools.keys())
-    query_cats = list(all_query_terms.keys())
+    expense_cats = list(ALL_EXPENSE_ITEMS.keys())
+    query_cats = list(ALL_CATEGORY_QUERY_TERMS.keys())
     tries = 0
     max_tries = num_unlabeled * 8
 
     while len(unlabeled) < num_unlabeled and tries < max_tries:
         tries += 1
         p = rng.random()
-        if p < 0.62:
+        if p < 0.56:
             cat = rng.choice(expense_cats)
-            s = _sample_expense_utterance(cat, all_expense_pools[cat], rng, include_payment=True, drop_accent_prob=0.22)
+            s = _sample_expense_utterance(cat, ALL_EXPENSE_ITEMS[cat], rng, include_payment=True, drop_accent_prob=0.22)
             comp = rng.choice(extra_companions)
             if comp:
                 s = maybe_casual(f"{s} {comp}", rng, drop_accent_prob=0.10)
             add_unlabeled(s)
-        elif p < 0.76:
-            tpl = rng.choice(all_income_tpls)
+        elif p < 0.74:
+            tpl = rng.choice(ALL_INCOME_TEMPLATES)
             amt = rng.choice(LARGE_AMOUNTS if rng.random() < 0.65 else MEDIUM_AMOUNTS)
             pre = rng.choice(TIME_PREFIXES)
-            pay = rng.choice(PAYMENT_TAGS)
+            pay = rng.choice(["", "", "về ngân hàng", "qua vcb", "về momo", "tiền mặt"])
             s = maybe_casual(f"{pre} {tpl.format(amt=amt)} {pay}", rng, drop_accent_prob=0.22)
             add_unlabeled(s)
-        elif p < 0.90:
+        elif p < 0.89:
             if rng.random() < 0.72:
                 cat = rng.choice(query_cats)
-                raw = rng.choice(all_query_tpls).format(
+                raw = rng.choice(ALL_QUERY_TEMPLATES).format(
                     time=rng.choice(QUERY_TIME_PHRASES),
-                    cat=rng.choice(all_query_terms[cat]),
+                    cat=rng.choice(ALL_CATEGORY_QUERY_TERMS[cat]),
                 )
             else:
                 raw = rng.choice(GENERAL_QUERY_TEMPLATES).format(time=rng.choice(QUERY_TIME_PHRASES))
             add_unlabeled(maybe_casual(raw, rng, drop_accent_prob=0.20))
         else:
             amt = rng.choice(["400k", "500k", "800k", "1tr", "1tr5", "2tr", "3tr", "5 triệu"])
-            raw = f"{rng.choice(adv_pre)}{rng.choice(all_advice_tpls).format(amt=amt)}{rng.choice(adv_suf)}"
+            raw = f"{rng.choice(adv_pre)}{rng.choice(ALL_ADVICE_TEMPLATES).format(amt=amt)}{rng.choice(adv_suf)}"
             add_unlabeled(maybe_casual(raw, rng, drop_accent_prob=0.20))
 
     rng.shuffle(unlabeled)
@@ -600,7 +595,8 @@ def save_unlabeled_csv(path: str, texts: List[str]) -> None:
 
 
 def main():
-    out_dir = os.path.join(os.path.dirname(__file__), "data")
+    base_dir = os.path.dirname(__file__) if "__file__" in globals() else "."
+    out_dir = os.path.join(base_dir, "data")
     train_l, val_l, test_h, unl = generate_semi_supervised_splits(seed=42, num_unlabeled=20000)
     save_labeled_csv(os.path.join(out_dir, "train_labeled.csv"), train_l)
     save_labeled_csv(os.path.join(out_dir, "val_labeled.csv"), val_l)

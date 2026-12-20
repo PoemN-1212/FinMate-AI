@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS public.transactions (
     category TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
     timestamp BIGINT NOT NULL,
-    source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'CHAT', 'OCR', 'RECURRING', 'GOAL')),
+    source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'CHAT', 'OCR', 'RECURRING', 'GOAL', 'DEBT', 'AUTO_BANK')),
     receipt_url TEXT NULL,
     updated_at BIGINT NOT NULL,
     deleted_at BIGINT NULL

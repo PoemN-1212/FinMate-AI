@@ -2,6 +2,7 @@ package com.example.pjmobile.data.remote
 
 import com.example.pjmobile.BuildConfig
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +24,11 @@ class SupabaseClient(
     private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     private val gson: Gson = Gson(),
 ) {
+    // PostgREST bulk upsert REQUIRES every JSON object in the array to have the exact same keys
+    // (otherwise HTTP 400 PGRST102: "All object keys must match"). serializeNulls() guarantees
+    // uniform keys across rows AND ensures nullable fields (deleted_at, linked_transaction_id, etc.)
+    // are explicitly cleared in Postgres during resolution=merge-duplicates.
+    private val upsertGson: Gson = GsonBuilder().serializeNulls().create()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -224,16 +230,21 @@ class SupabaseClient(
 
     // ==================== DELTA SYNC (PostgREST) ====================
 
-    suspend fun <T> upsertRows(table: String, rows: List<T>) {
+    suspend fun <T> upsertRows(table: String, rows: List<T>, batchSize: Int = 200) {
         if (rows.isEmpty()) return
-        executeRaw(
-            method = "POST",
-            path = "/rest/v1/$table?on_conflict=id",
-            body = rows,
-            useBearer = true,
-            extraHeaders = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
-        )
+        for (chunk in rows.chunked(batchSize.coerceAtLeast(1))) {
+            executeRaw(
+                method = "POST",
+                path = "/rest/v1/$table?on_conflict=id",
+                body = chunk,
+                useBearer = true,
+                extraHeaders = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+                serializer = upsertGson,
+            )
+        }
     }
+
+    internal fun <T> serializeForUpsert(rows: List<T>): String = upsertGson.toJson(rows)
 
     suspend fun <T> pullRowsSince(
         table: String,
@@ -246,6 +257,75 @@ class SupabaseClient(
         responseType = listType,
         useBearer = true,
     )
+
+    // ==================== STORAGE (/storage/v1/object/receipts/*) ====================
+
+    suspend fun uploadReceiptImage(
+        userId: String,
+        transactionId: String,
+        jpegBytes: ByteArray,
+    ): String = withContext(Dispatchers.IO) {
+        val objectPath = "$userId/$transactionId.jpg"
+        val url = "$supabaseUrl/storage/v1/object/receipts/$objectPath"
+        val jpegType = "image/jpeg".toMediaType()
+
+        fun buildReq(token: String?): Request {
+            val builder = Request.Builder()
+                .url(url)
+                .header("apikey", publishableKey)
+                .header("x-upsert", "true")
+                .post(jpegBytes.toRequestBody(jpegType))
+            if (!token.isNullOrBlank()) {
+                builder.header("Authorization", "Bearer $token")
+            }
+            return builder.build()
+        }
+
+        val first = runCall(buildReq(accessTokenProvider()))
+        if (first.first == 401 && onRefreshToken != null) {
+            val refreshed = runCatching { onRefreshToken.invoke() }.getOrDefault(false)
+            if (refreshed) {
+                val second = runCall(buildReq(accessTokenProvider()))
+                unwrapOrThrow(second.first, second.second)
+                return@withContext "receipts/$objectPath"
+            }
+        }
+        unwrapOrThrow(first.first, first.second)
+        "receipts/$objectPath"
+    }
+
+    suspend fun downloadReceiptImage(receiptPath: String): ByteArray? = withContext(Dispatchers.IO) {
+        val cleanPath = receiptPath.trimStart('/')
+        val url = "$supabaseUrl/storage/v1/object/authenticated/$cleanPath"
+
+        fun buildReq(token: String?): Request {
+            val builder = Request.Builder()
+                .url(url)
+                .header("apikey", publishableKey)
+                .get()
+            if (!token.isNullOrBlank()) {
+                builder.header("Authorization", "Bearer $token")
+            }
+            return builder.build()
+        }
+
+        fun runBinary(req: Request): Pair<Int, ByteArray?> = try {
+            client.newCall(req).execute().use { res ->
+                res.code to if (res.isSuccessful) res.body?.bytes() else null
+            }
+        } catch (_: IOException) {
+            0 to null
+        }
+
+        val first = runBinary(buildReq(accessTokenProvider()))
+        if (first.first == 401 && onRefreshToken != null) {
+            val refreshed = runCatching { onRefreshToken.invoke() }.getOrDefault(false)
+            if (refreshed) {
+                return@withContext runBinary(buildReq(accessTokenProvider())).second
+            }
+        }
+        first.second
+    }
 
     // ==================== CORE HTTP ====================
 
@@ -281,6 +361,7 @@ class SupabaseClient(
         explicitBearer: String? = null,
         extraHeaders: Map<String, String> = emptyMap(),
         allowRetryRefresh: Boolean = true,
+        serializer: Gson = gson,
     ): String = withContext(Dispatchers.IO) {
         val url = "$supabaseUrl$path"
 
@@ -299,9 +380,9 @@ class SupabaseClient(
 
             when (method) {
                 "GET" -> builder.get()
-                "POST" -> builder.post(gson.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
-                "PUT" -> builder.put(gson.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
-                "PATCH" -> builder.patch(gson.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
+                "POST" -> builder.post(serializer.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
+                "PUT" -> builder.put(serializer.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
+                "PATCH" -> builder.patch(serializer.toJson(body ?: emptyMap<String, Any>()).toRequestBody(jsonMediaType))
                 "DELETE" -> builder.delete()
                 else -> throw IllegalArgumentException("Unsupported method $method")
             }
@@ -360,7 +441,11 @@ class SupabaseClient(
             lower.contains("user already registered") || lower.contains("already been registered") ->
                 "Email này đã được đăng ký. Vui lòng đăng nhập."
             lower.contains("could not find the table") || code == "42P01" || code == "PGRST205" ->
-                "Chưa khởi tạo bảng trên Supabase. Hãy chạy file supabase/migrations/001_finmate_schema.sql trong SQL Editor."
+                "Chưa khởi tạo đủ bảng trên Supabase. Hãy chạy file SQL trong thư mục supabase/migrations/."
+            lower.contains("transactions_source_check") || code == "23514" ->
+                "Schema Supabase chưa cập nhật nguồn dữ liệu mới (DEBT). Hãy chạy file supabase/migrations/002_phase6_debts_and_personal_nlp.sql."
+            lower.contains("all object keys must match") || code == "PGRST102" ->
+                "Dữ liệu đồng bộ không đồng nhất trường JSON (PGRST102)."
             lower.contains("row-level security") || code == "42501" ->
                 "Không có quyền truy cập (có thể tài khoản đang bị khóa hoặc chưa chạy đủ RLS)."
             http == 401 -> "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."

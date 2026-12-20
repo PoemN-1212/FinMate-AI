@@ -45,11 +45,46 @@ enum class TransactionSource(val displayName: String) {
     CHAT("AI Chat"),
     OCR("OCR"),
     RECURRING("Định kỳ"),
-    GOAL("Tiết kiệm");
+    GOAL("Tiết kiệm"),
+    DEBT("Sổ nợ"),
+    AUTO_BANK("Ngân hàng");
 
     companion object {
         fun fromCode(code: String?): TransactionSource =
             entries.firstOrNull { it.name.equals(code, ignoreCase = true) } ?: MANUAL
+    }
+}
+
+enum class TransactionMood(val displayName: String, val emoji: String) {
+    ESSENTIAL("Thiết yếu", "🎯"),
+    HAPPY("Vui vẻ", "😊"),
+    SOCIAL("Xã giao", "🥂"),
+    STRESS("Stress", "😤");
+
+    companion object {
+        fun fromCode(code: String?): TransactionMood? =
+            if (code.isNullOrBlank()) null else entries.firstOrNull { it.name.equals(code, ignoreCase = true) }
+    }
+}
+
+enum class AiPersona(val displayName: String, val tagline: String) {
+    EXPERT("Chuyên gia", "Điềm đạm, chuẩn xác, phân tích bài bản"),
+    BESTIE("Bạn thân Gen Z", "Gần gũi, vui tính, khích lệ mỗi ngày"),
+    STRICT_COACH("Nghiêm khắc", "Thẳng thắn, nhắc mạnh tay khi tiêu lố");
+
+    companion object {
+        fun fromCode(code: String?): AiPersona =
+            entries.firstOrNull { it.name.equals(code, ignoreCase = true) } ?: EXPERT
+    }
+}
+
+enum class DebtType(val displayName: String, val actionVerb: String) {
+    LEND("Họ nợ mình", "Đã thu"),
+    BORROW("Mình nợ họ", "Đã trả");
+
+    companion object {
+        fun fromCode(code: String?): DebtType =
+            entries.firstOrNull { it.name.equals(code, ignoreCase = true) } ?: LEND
     }
 }
 

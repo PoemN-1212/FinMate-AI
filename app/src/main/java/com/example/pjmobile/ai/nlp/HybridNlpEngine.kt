@@ -11,6 +11,7 @@ import java.util.TimeZone
 class HybridNlpEngine(
     private val tfliteClassifier: TfliteIntentClassifier? = null,
     private val fallbackClassifier: KeywordFallbackClassifier = KeywordFallbackClassifier(),
+    private val personalMatchProvider: ((String) -> PersonalMatchResult?)? = null,
 ) {
     private val activeClassifier: IntentCategoryClassifier
         get() = if (tfliteClassifier != null && tfliteClassifier.isReady) {
@@ -26,17 +27,39 @@ class HybridNlpEngine(
     ): HybridNlpResult {
         val parsed = VietnameseAmountParser.parse(rawText, nowMs, timeZone)
         val rawClass = activeClassifier.classify(rawText, parsed.amount)
+        val personalMatch = personalMatchProvider?.invoke(rawText)
 
-        // For QUERY_SUMMARY, use explicit category detection so general queries like
-        // "hôm nay tiêu bao nhiêu?" summarize ALL categories instead of filtering to KHAC.
+        // For QUERY_SUMMARY, use explicit category detection (or personal learned phrase) so general
+        // queries like "hôm nay tiêu bao nhiêu?" summarize ALL categories instead of filtering to KHAC.
         val explicitCat = fallbackClassifier.detectExplicitCategory(rawText)
-        val refinedClass = if (rawClass.intent == NlpIntent.QUERY_SUMMARY) {
-            rawClass.copy(
-                category = explicitCat ?: rawClass.category,
-                hasExplicitCategoryMention = explicitCat != null,
-            )
-        } else {
-            rawClass
+            ?: personalMatch?.rule?.category
+        val refinedClass = when {
+            rawClass.intent == NlpIntent.QUERY_SUMMARY -> {
+                rawClass.copy(
+                    category = explicitCat ?: rawClass.category,
+                    hasExplicitCategoryMention = explicitCat != null,
+                    isPersonalized = personalMatch != null && fallbackClassifier.detectExplicitCategory(rawText) == null,
+                    matchedPersonalPhrase = personalMatch?.rule?.displayPhrase,
+                )
+            }
+            rawClass.intent == NlpIntent.ADVICE_REQUEST -> rawClass
+            personalMatch != null -> {
+                val learnedIntent = NlpIntent.fromCode(personalMatch.rule.intent)
+                val resolvedIntent = if (learnedIntent == NlpIntent.LOG_INCOME || learnedIntent == NlpIntent.LOG_EXPENSE) {
+                    learnedIntent
+                } else {
+                    rawClass.intent
+                }
+                rawClass.copy(
+                    intent = resolvedIntent,
+                    category = personalMatch.rule.category,
+                    intentConfidence = maxOf(rawClass.intentConfidence, personalMatch.confidence),
+                    categoryConfidence = personalMatch.confidence,
+                    isPersonalized = true,
+                    matchedPersonalPhrase = personalMatch.rule.displayPhrase,
+                )
+            }
+            else -> rawClass
         }
 
         return HybridNlpResult(
