@@ -49,6 +49,25 @@ class Phase7InnovationsUnitTest {
         assertEquals(VietQrGenerator.crc16CcittFalse(body), crc)
     }
 
+    @Test
+    fun vietQr_staticPayloadAndWalletNameBankGuessing() {
+        val staticPayload = VietQrGenerator.buildEmvPayload(
+            bankBin = "970422",
+            accountNumber = "0987654321",
+            amountVnd = 0L,
+            description = "",
+        )
+        assertTrue(staticPayload.startsWith("000201010211")) // Static QR (no amount)
+        assertTrue(staticPayload.contains("53037045802VN")) // Tag 54 omitted directly between 53 (VND) and 58 (VN)
+        val body = staticPayload.dropLast(4)
+        assertEquals(VietQrGenerator.crc16CcittFalse(body), staticPayload.takeLast(4))
+
+        assertEquals("970436", VietQrGenerator.guessBankBinFromWalletName("Vietcombank cá nhân"))
+        assertEquals("970422", VietQrGenerator.guessBankBinFromWalletName("MB Bank"))
+        assertEquals("970407", VietQrGenerator.guessBankBinFromWalletName("Techcombank tiết kiệm"))
+        assertEquals("970418", VietQrGenerator.guessBankBinFromWalletName("BIDV"))
+    }
+
     // ==================== 2. ZERO-TAP BANK NOTIFICATION PARSER ====================
 
     @Test

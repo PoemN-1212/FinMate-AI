@@ -3,6 +3,7 @@ package com.example.pjmobile.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.domain.analytics.GoalCoachPlan
 import com.example.pjmobile.domain.analytics.GoalPaceStatus
@@ -224,11 +226,12 @@ fun GoalCoachSheet(
                             onContributeNow()
                         },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).height(46.dp),
                     ) {
                         Icon(Icons.Rounded.Savings, null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Nạp tiền ngay", maxLines = 1)
+                        Text("Nạp tiền ngay", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 OutlinedButton(
@@ -237,11 +240,12 @@ fun GoalCoachSheet(
                         onAskAiDeepDive(plan.chatDeepDivePrompt)
                     },
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1.1f).height(46.dp),
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Hỏi AI tư vấn sâu", maxLines = 1)
+                    Text("Hỏi AI tư vấn sâu", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

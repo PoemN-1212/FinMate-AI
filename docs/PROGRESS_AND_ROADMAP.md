@@ -1,10 +1,10 @@
 # Báo cáo Tiến độ & Lộ trình Phát triển — FINMATE AI
 
-> **Ngày cập nhật:** 20/12/2026  
+> **Ngày cập nhật:** 24/12/2026  
 > **Repository GitHub:** https://github.com/PoemN-1212/FinMate-AI.git  
-> **Nhánh hiện tại:** `feat/phase3-ocr-and-tflite` (đang sẵn sàng commit & merge `main`)  
+> **Tên ứng dụng:** **FinMate** (`com.example.pjmobile`)  
 > **Supabase Project:** `finmate-ai` (`https://xjsthfvrauvkfkxcxpma.supabase.co`)  
-> **Quy mô mã nguồn:** 80 file Kotlin chính + 8 file Unit Test (**78/78 tests pass**), Room DB v5
+> **Quy mô mã nguồn:** 81 file Kotlin chính + 9 file Unit Test (**85/85 tests pass**), Room DB v5
 
 ---
 
@@ -33,7 +33,7 @@ flowchart LR
 | Đợt 3 — Offline Receipt OCR + **Line-Item OCR tách từng món** | Hoàn thành | 100% | CameraX + ML Kit v2 Bundled + `ReceiptParser` tách từng món & cho chọn lưu gộp hoặc tách lưu N giao dịch |
 | Đợt 4 — Slow-Path Local SLM (MediaPipe + On-Device RAG) | Hoàn thành | 100% | MediaPipe `tasks-genai:0.10.27` + On-Device RAG JSON + SAF nạp/gỡ model ngoài + Fallback 0% bịa số |
 | Đợt 5 & 6 — Nâng cấp chuẩn App thương mại + Edge AI tự học | Hoàn thành | 100% | R8 Release, **On-Device Personalization**, **Sổ Nợ & Split Bill**, **Notifications + WorkManager**, **Xuất PDF tháng**, **Home Screen Widget**, **Chuyển giao diện Noel/Sáng/Tối** |
-| Đợt 7 — Tính năng khác biệt thị trường & **AI Goal Coach** | Hoàn thành | 100% | **Zero-Tap Bank Auto-Logging** (`NotificationListenerService` + 4 nút giả lập), **VietQR Offline EMVCo/Napas 247**, **Share-to-Log ảnh bill**, **Radar Hành vi (Heatmap 7×4, Latte Factor, Mood Tag, Ngày 0 Đồng 28 ngày)**, **3 Tính cách AI**, **AI Lộ trình Mục tiêu (Goal Coach)** |
+| Đợt 7 — Tính năng khác biệt, **Action Agent** & **Admin Portal** | Hoàn thành | 100% | **Offline AI Action Agent** (Chat tự tạo Sổ nợ, Ngân sách, Mục tiêu, Định kỳ, Chuyển ví + Hội thoại kiến thức), **Ví Ngân hàng ↔ VietQR Privacy-First** (QR tĩnh/động & chuyển nhanh nhiều ví), **Zero-Tap Bank Auto-Logging**, **Radar Hành vi & AI Goal Coach**, **Admin Portal có biểu đồ Donut/Bar & tách sạch khỏi User thường**, đổi tên **FinMate** & sửa IME bàn phím Chat |
 
 ---
 

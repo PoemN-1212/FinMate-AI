@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.ai.nlp.EdgeNlpStatus
 import com.example.pjmobile.ai.slm.SlmModelStatus
@@ -66,7 +67,6 @@ import com.example.pjmobile.domain.model.DebtRecord
 import com.example.pjmobile.domain.model.PersonalNlpRule
 import com.example.pjmobile.domain.model.RecurringRule
 import com.example.pjmobile.domain.model.SavingGoal
-import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.Transaction
 import com.example.pjmobile.domain.model.TransactionSource
 import com.example.pjmobile.domain.model.TransactionType
@@ -102,13 +102,11 @@ fun LedgerScreen(
     planningState: PlanningUiState,
     debtState: DebtUiState,
     preferences: AppPreferences,
-    syncState: SyncUiState,
     edgeNlpStatus: EdgeNlpStatus,
     slmStatus: SlmModelStatus,
     isImportingSlm: Boolean,
     personalNlpRules: List<PersonalNlpRule>,
     totalTransactionCount: Int,
-    onSyncNow: () -> Unit,
     onRunNlpBenchmark: () -> Unit,
     onAddPersonalNlpRule: (String, Category) -> Unit,
     onDeletePersonalNlpRule: (String) -> Unit,
@@ -116,7 +114,6 @@ fun LedgerScreen(
     onImportSlmUri: (Uri) -> Unit,
     onRemoveSlmModel: () -> Unit,
     onOpenAdminConsole: () -> Unit,
-    onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
     onChangePassword: (String, String, (Boolean, String?) -> Unit) -> Unit,
     onSetPin: (String) -> Unit,
@@ -139,6 +136,7 @@ fun LedgerScreen(
     onCopyPreviousBudgets: () -> Unit,
     onSaveWallet: (Wallet) -> Unit,
     onDeleteWallet: (String) -> Unit,
+    onSaveWalletBankProfile: (String, String, String, String, Boolean) -> Unit,
     onSaveGoal: (SavingGoal) -> Unit,
     onContributeGoal: (String, Long, String?) -> Unit,
     onDeleteGoal: (String) -> Unit,
@@ -147,7 +145,6 @@ fun LedgerScreen(
     onDeleteRecurring: (String) -> Unit,
     onRunRecurringNow: () -> Unit,
     onAskAiGoalAdvice: (String) -> Unit,
-    onSaveVietQrProfile: (String, String, String) -> Unit,
     onSaveDebt: (DebtRecord) -> Unit,
     onSettleDebt: (String, Boolean, String?) -> Unit,
     onReopenDebt: (String) -> Unit,
@@ -271,6 +268,8 @@ fun LedgerScreen(
             LedgerSubTab.PLANNING -> PlanningSection(
                 state = planningState,
                 masked = preferences.hideBalance,
+                walletBankProfiles = preferences.walletBankProfiles,
+                onSaveWalletBankProfile = onSaveWalletBankProfile,
                 onSaveWallet = onSaveWallet,
                 onDeleteWallet = onDeleteWallet,
                 onSaveGoal = onSaveGoal,
@@ -287,10 +286,13 @@ fun LedgerScreen(
                 state = debtState,
                 wallets = planningState.wallets.map { it.wallet },
                 masked = preferences.hideBalance,
+                walletBankProfiles = preferences.walletBankProfiles,
                 vietQrBankBin = preferences.vietQrBankBin,
                 vietQrAccountNumber = preferences.vietQrAccountNumber,
                 vietQrAccountName = preferences.vietQrAccountName,
-                onSaveVietQrProfile = onSaveVietQrProfile,
+                onSaveWalletBankProfile = { wid, bin, acc, name ->
+                    onSaveWalletBankProfile(wid, bin, acc, name, true)
+                },
                 onSaveDebt = onSaveDebt,
                 onSettleDebt = onSettleDebt,
                 onReopenDebt = onReopenDebt,
@@ -302,13 +304,11 @@ fun LedgerScreen(
                 user = user,
                 selectedMonth = historyState.selectedMonth,
                 preferences = preferences,
-                syncState = syncState,
                 edgeNlpStatus = edgeNlpStatus,
                 slmStatus = slmStatus,
                 isImportingSlm = isImportingSlm,
                 personalNlpRules = personalNlpRules,
                 totalTransactionCount = totalTransactionCount,
-                onSyncNow = onSyncNow,
                 onRunNlpBenchmark = onRunNlpBenchmark,
                 onAddPersonalNlpRule = onAddPersonalNlpRule,
                 onDeletePersonalNlpRule = onDeletePersonalNlpRule,
@@ -316,7 +316,6 @@ fun LedgerScreen(
                 onImportSlmUri = onImportSlmUri,
                 onRemoveSlmModel = onRemoveSlmModel,
                 onOpenAdminConsole = onOpenAdminConsole,
-                onBootstrapFirstAdmin = onBootstrapFirstAdmin,
                 onUpdateProfile = onUpdateProfile,
                 onChangePassword = onChangePassword,
                 onSetPin = onSetPin,
@@ -569,15 +568,25 @@ private fun BudgetSubScreen(
 
         item(key = "budget_actions") {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddBudget, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                Button(
+                    onClick = onAddBudget,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Thêm hạn mức")
+                    Text("Thêm hạn mức", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = onCopyPrevious, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onCopyPrevious,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Chép tháng trước", maxLines = 1)
+                    Text("Chép tháng trước", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -588,7 +597,7 @@ private fun BudgetSubScreen(
                     EmptyStateView(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         title = "Chưa có hạn mức chi tiêu",
-                        subtitle = "Đặt hạn mức theo từng danh mục để FinMate AI cảnh báo khi bạn tiêu gần 80% hoặc vượt mức.",
+                        subtitle = "Đặt hạn mức theo từng danh mục để FinMate cảnh báo khi bạn tiêu gần 80% hoặc vượt mức.",
                         actionLabel = "Tạo hạn mức đầu tiên",
                         onAction = onAddBudget,
                     )

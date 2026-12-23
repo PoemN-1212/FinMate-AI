@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -95,7 +94,7 @@ fun SessionCheckingScreen(modifier: Modifier = Modifier) {
             FinMateBrandLogo(sizeDp = 88)
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "FinMate AI",
+                text = "FinMate",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
             )
@@ -103,7 +102,7 @@ fun SessionCheckingScreen(modifier: Modifier = Modifier) {
             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Đang khôi phục phiên Supabase...",
+                text = "Đang tải dữ liệu...",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -206,7 +205,7 @@ private fun LoginScreen(
         FinMateBrandLogo(sizeDp = 92)
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "FinMate AI",
+            text = "FinMate",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -228,29 +227,18 @@ private fun LoginScreen(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "Giáng sinh an lành · Edge AI & Cloud",
+                        text = "Giáng sinh an lành · Trợ lý tài chính AI",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = ext.festiveRed,
                     )
                 }
             }
         } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudDone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = "Offline-First · Supabase Cloud & Edge AI",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = "Quản lý tài chính cá nhân thông minh cùng AI",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         Spacer(modifier = Modifier.height(22.dp))
@@ -733,7 +721,7 @@ fun FinMateBrandLogo(sizeDp: Int, modifier: Modifier = Modifier) {
     val resId = if (isChristmas) R.drawable.ic_finmate_logo else R.drawable.ic_finmate_logo_classic
     Image(
         painter = painterResource(id = resId),
-        contentDescription = "FinMate AI Logo",
+        contentDescription = "FinMate Logo",
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(sizeDp.dp)

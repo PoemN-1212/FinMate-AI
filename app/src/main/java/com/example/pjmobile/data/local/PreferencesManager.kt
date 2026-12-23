@@ -8,9 +8,17 @@ import com.example.pjmobile.domain.model.UserRole
 import com.example.pjmobile.domain.security.PinHasher
 import com.example.pjmobile.ui.theme.AppThemeMode
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+data class WalletBankInfo(
+    @SerializedName("bank_bin") val bankBin: String = "970436",
+    @SerializedName("account_number") val accountNumber: String = "",
+    @SerializedName("account_name") val accountName: String = "",
+)
 
 data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -31,9 +39,10 @@ data class AppPreferences(
     val recurringAlertEnabled: Boolean = true,
     val bankAutoLogEnabled: Boolean = true,
     val aiPersona: AiPersona = AiPersona.EXPERT,
-    val vietQrBankBin: String = "970436", // Default: Vietcombank
+    val vietQrBankBin: String = "970436", // Legacy default fallback
     val vietQrAccountNumber: String = "",
     val vietQrAccountName: String = "",
+    val walletBankProfiles: Map<String, WalletBankInfo> = emptyMap(),
 )
 
 private data class CachedUserRecord(
@@ -88,6 +97,7 @@ class PreferencesManager(
             vietQrBankBin = prefs.getString(KEY_VIETQR_BIN, "970436") ?: "970436",
             vietQrAccountNumber = prefs.getString(KEY_VIETQR_ACCOUNT, "") ?: "",
             vietQrAccountName = prefs.getString(KEY_VIETQR_NAME, "") ?: "",
+            walletBankProfiles = readWalletBankProfiles(),
         )
     }
 
@@ -268,6 +278,62 @@ class PreferencesManager(
         )
     }
 
+    /**
+     * Privacy-First local VietQR binding per Bank Wallet (stored strictly on-device, never pushed to Cloud).
+     */
+    fun saveWalletBankProfile(
+        walletId: String,
+        bankBin: String,
+        accountNumber: String,
+        accountName: String,
+    ) {
+        val cleanAcc = accountNumber.trim().replace(" ", "").take(32)
+        if (cleanAcc.isBlank()) {
+            removeWalletBankProfile(walletId)
+            return
+        }
+        val cleanBin = bankBin.filter { it.isDigit() }.take(6).ifBlank { "970436" }
+        val cleanName = accountName.trim().uppercase().take(40)
+        val updated = _state.value.walletBankProfiles.toMutableMap()
+        updated[walletId] = WalletBankInfo(
+            bankBin = cleanBin,
+            accountNumber = cleanAcc,
+            accountName = cleanName,
+        )
+        prefs.edit()
+            .putString(KEY_WALLET_BANK_PROFILES, gson.toJson(updated))
+            .putString(KEY_VIETQR_BIN, cleanBin)
+            .putString(KEY_VIETQR_ACCOUNT, cleanAcc)
+            .putString(KEY_VIETQR_NAME, cleanName)
+            .apply()
+        _state.value = _state.value.copy(
+            walletBankProfiles = updated.toMap(),
+            vietQrBankBin = cleanBin,
+            vietQrAccountNumber = cleanAcc,
+            vietQrAccountName = cleanName,
+        )
+    }
+
+    fun removeWalletBankProfile(walletId: String) {
+        val current = _state.value.walletBankProfiles
+        if (!current.containsKey(walletId)) return
+        val updated = current.toMutableMap().apply { remove(walletId) }
+        prefs.edit()
+            .putString(KEY_WALLET_BANK_PROFILES, gson.toJson(updated))
+            .apply()
+        _state.value = _state.value.copy(walletBankProfiles = updated.toMap())
+    }
+
+    private fun readWalletBankProfiles(): Map<String, WalletBankInfo> {
+        val raw = prefs.getString(KEY_WALLET_BANK_PROFILES, null) ?: return emptyMap()
+        return runCatching {
+            val type = object : TypeToken<Map<String, WalletBankInfo>>() {}.type
+            gson.fromJson<Map<String, WalletBankInfo>>(raw, type)
+                ?.filterValues { it.accountNumber.isNotBlank() }
+                ?: emptyMap()
+        }.getOrDefault(emptyMap())
+    }
+
     fun hasFiredAlertKey(alertKey: String): Boolean =
         prefs.getBoolean("alert_fired_$alertKey", false)
 
@@ -336,5 +402,6 @@ class PreferencesManager(
         private const val KEY_VIETQR_BIN = "vietqr_bank_bin"
         private const val KEY_VIETQR_ACCOUNT = "vietqr_account_number"
         private const val KEY_VIETQR_NAME = "vietqr_account_name"
+        private const val KEY_WALLET_BANK_PROFILES = "wallet_bank_profiles_json"
     }
 }

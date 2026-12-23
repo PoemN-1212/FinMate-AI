@@ -72,7 +72,7 @@ class FinMateBalanceWidgetProvider : AppWidgetProvider() {
                 }
             } else {
                 balanceText = "Chưa đăng nhập"
-                flowText = "Chạm để mở FinMate AI"
+                flowText = "Chạm để mở FinMate"
             }
 
             val logoRes = if (prefs?.christmasMode != false) {

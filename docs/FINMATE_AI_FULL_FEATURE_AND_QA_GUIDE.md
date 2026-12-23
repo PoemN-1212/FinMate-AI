@@ -1,10 +1,10 @@
-# TÀI LIỆU MÔ TẢ TOÀN BỘ CHỨC NĂNG & HƯỚNG DẪN KIỂM THỬ (QA) — FINMATE AI
+# TÀI LIỆU MÔ TẢ TOÀN BỘ CHỨC NĂNG & HƯỚNG DẪN KIỂM THỬ (QA) — FINMATE
 
-> **Phiên bản tài liệu:** Full Đợt 1 → Đợt 7 (Hoàn chỉnh chuẩn thương mại + Edge AI Đa tầng)  
-> **Cập nhật lần cuối:** 20/12/2026  
-> **Ứng dụng:** FinMate AI (`com.example.pjmobile`) · Android (Kotlin + Jetpack Compose + Material 3)  
+> **Phiên bản tài liệu:** Bản hoàn chỉnh chuẩn thương mại (Đợt 1 → Đợt 7 + Action Agent + Ví Ngân hàng VietQR + Admin Portal)  
+> **Cập nhật lần cuối:** 24/12/2026  
+> **Tên ứng dụng:** **FinMate** (`com.example.pjmobile`) · Android (Kotlin + Jetpack Compose + Material Design 3)  
 > **Repository GitHub:** https://github.com/PoemN-1212/FinMate-AI.git  
-> **Kiểm chứng tự động:** **78/78 Unit Tests Pass** · `assembleDebug` & `assembleRelease` (R8) **BUILD SUCCESSFUL**
+> **Kiểm chứng tự động:** **85/85 Unit Tests Pass** · 0 lỗi, 0 warning
 
 ---
 
@@ -13,315 +13,225 @@
 2. [Hướng dẫn cài đặt & chạy app cho bạn cùng nhóm](#2-hướng-dẫn-cài-đặt--chạy-app-cho-bạn-cùng-nhóm)
 3. [Danh sách 4 tài khoản mẫu đã nạp sẵn trên Database Supabase](#3-danh-sách-4-tài-khoản-mẫu-đã-nạp-sẵn-trên-database-supabase)
 4. [Mô tả chi tiết TOÀN BỘ chức năng hiện có trong ứng dụng](#4-mô-tả-chi-tiết-toàn-bộ-chức-năng-hiện-có-trong-ứng-dụng)
-   - [4.1. Xác thực, Tài khoản, Bảo mật & Phân quyền Admin (RBAC)](#41-xác-thực-tài-khoản-bảo-mật--phân-quyền-admin-rbac)
+   - [4.1. Xác thực, Bảo mật & FinMate Admin Portal (RBAC tách biệt)](#41-xác-thực-bảo-mật--finmate-admin-portal-rbac-tách-biệt)
    - [4.2. Tab 1 — Tổng quan (Dashboard) & Radar Hành vi](#42-tab-1--tổng-quan-dashboard--radar-hành-vi)
-   - [4.3. Tab 2 — Trợ lý AI (Edge AI Chat Fast Path & Slow Path)](#43-tab-2--trợ-lý-ai-edge-ai-chat-fast-path--slow-path)
+   - [4.3. Tab 2 — Trợ lý FinMate (Edge AI Fast Path, Action Agent & Slow Path RAG)](#43-tab-2--trợ-lý-finmate-edge-ai-fast-path-action-agent--slow-path-rag)
    - [4.4. Tab 3 — Quét Hóa đơn (Offline OCR, Tách món & Share-to-Log)](#44-tab-3--quét-hóa-đơn-offline-ocr-tách-món--share-to-log)
    - [4.5. Tab 4 — Sổ & Mục (5 mục con: Sổ, Ngân sách, Kế hoạch, Sổ nợ, Cài đặt)](#45-tab-4--sổ--mục-5-mục-con-sổ-ngân-sách-kế-hoạch-sổ-nợ-cài-đặt)
-   - [4.6. Tiện ích hệ thống Android (Widget, Thông báo nền, Đồng bộ)](#46-tiện-ích-hệ-thống-android-widget-thông-báo-nền-đồng-bộ)
-5. [Bảng Checklist Kiểm thử QA (22 Kịch bản cho bạn cùng nhóm tick test)](#5-bảng-checklist-kiểm-thử-qa-22-kịch-bản-cho-bạn-cùng-nhóm-tick-test)
+   - [4.6. Tiện ích hệ thống Android (Widget, Thông báo nền, Đồng bộ im lặng)](#46-tiện-ích-hệ-thống-android-widget-thông-báo-nền-đồng-bộ-im-lặng)
+5. [Bảng Checklist Kiểm thử QA (25 Kịch bản cho bạn cùng nhóm tick test)](#5-bảng-checklist-kiểm-thử-qa-25-kịch-bản-cho-bạn-cùng-nhóm-tick-test)
 
 ---
 
 ## 1. Tổng quan kiến trúc & Điểm khác biệt cốt lõi
 
-**FinMate AI** là ứng dụng quản lý tài chính cá nhân xây dựng theo mô hình **Offline-First + Cloud Sync + Edge AI Đa tầng (100% không gọi Cloud AI trả phí)**:
+**FinMate** là ứng dụng quản lý tài chính cá nhân xây dựng theo mô hình **Offline-First + Cloud Sync im lặng + Edge AI Đa tầng (100% không gọi Cloud AI trả phí)**:
 
-| Tầng công nghệ | Chi tiết triển khai thực tế trong app |
+| Tầng công nghệ | Chi tiết triển khai thực tế trong ứng dụng |
 | :--- | :--- |
-| **Giao diện & Luồng** | Kotlin + Jetpack Compose (Material Design 3), Navigation Compose (4 Tab chính + 5 mục con + Admin Console + App Lock + BottomSheets). |
-| **Lưu trữ Offline-First (Dual-DB)** | • **Room SQLite v5** trên máy là nguồn dữ liệu chính: mọi thao tác tức thì `< 10 ms`, hoạt động đầy đủ kể cả khi **bật Chế độ máy bay (Airplane Mode)**.<br>• **Supabase Cloud (PostgreSQL + Auth + RLS + Storage)** đồng bộ 2 chiều theo **Delta Sync (UUID + Last-Write-Wins)** tự động sau ~700 ms khi thay đổi dữ liệu, khi mở lại app (`ON_RESUME`) và chạy nền bằng `WorkManager`. |
-| **Edge AI Tầng 1 — Fast Path NLP** | Mô hình **TextCNN** chưng cất tri thức từ `XLM-RoBERTa-base` (Knowledge Distillation trên 20.000 câu không nhãn), xuất file `finmate_textcnn.tflite` (`1.30 MB`) + `vocab.json` + bộ bóc tiền/thời gian `VietnameseAmountParser`. Phân loại đồng thời `intent` (4 nhãn) + `category` (9 danh mục) trong **3–6 ms** ngay trên CPU điện thoại. Kèm **Bộ nhớ tự học cá nhân** (`nlp_corrections`) ghi nhớ cách nói riêng của từng người dùng. |
-| **Edge AI Tầng 2 — Offline Receipt OCR** | **CameraX + Google ML Kit Text Recognition v2 (Bundled)** nhận diện hóa đơn không cần mạng + `ReceiptParser` bóc tổng tiền (loại trừ tiền thừa/khách đưa), nhận diện bill chuyển khoản ngân hàng và **tách từng dòng món hàng (Line-Item OCR)**. |
-| **Edge AI Tầng 3 — Slow Path RAG & Local SLM** | **MediaPipe LLM Inference (`tasks-genai`)** nạp model lượng tử 4-bit (`.task`/`.bin`) từ bộ nhớ ngoài qua SAF (giữ APK nhẹ) + `BuildRagContextUseCase` đóng gói JSON số liệu thật từ Room DB để sinh lời khuyên **0% bịa số liệu** (có `RuleBasedAdvisorFallback` khi máy chưa nạp model SLM). |
-| **Tính năng khác biệt thị trường** | • **Zero-Tap Auto-Logging**: đọc thông báo ngân hàng VN (VCB, MB, TCB, BIDV, ACB, TPBank, MoMo, ZaloPay) hoàn toàn offline (`NotificationListenerService`) + 4 nút giả lập demo 1 chạm.<br>• **VietQR Offline chuẩn EMVCo / Napas 247**: sinh mã QR đòi tiền ngay trong Sổ nợ không cần API mạng.<br>• **Share-to-Log**: chia sẻ ảnh chụp màn hình bill chuyển khoản vào app để tự ghi sổ.<br>• **Radar Hành vi**: Heatmap 7×4 khung giờ, Latte Factor (quy đổi ×12 tháng), Chi tiêu theo Cảm xúc (Mood Tag), Thử thách Ngày 0 Đồng 28 ngày.<br>• **AI Lộ trình Mục tiêu (Goal Coach)** & **3 Tính cách Trợ lý AI (Persona)**. |
+| **Giao diện & Trải nghiệm** | Kotlin + Jetpack Compose (Material Design 3), 4 Tab chính + 5 mục con + **Admin Portal riêng biệt** + Khóa PIN/Vân tay. Giao diện gọn sạch chuẩn app thương mại (đồng bộ nền hoàn toàn im lặng, không hiện nút đồng bộ hay badge Online/Offline thừa; hỗ trợ đầy đủ `imePadding()` chống bàn phím che ô Chat; mọi hàng nút căn 1 dòng đẹp trên màn hình hẹp 360dp). |
+| **Lưu trữ Dual-DB (Offline-First)** | • **Room SQLite v5** trên thiết bị là nguồn dữ liệu chính: mọi thao tác tức thì `< 10 ms`, chạy trọn vẹn cả khi bật **Chế độ máy bay (Airplane Mode)**.<br>• **Supabase Cloud (PostgreSQL + Auth + RLS + Storage)** đồng bộ ngầm 2 chiều theo **Delta Sync (UUID + Last-Write-Wins)** tự động sau ~0,7 giây mỗi khi thay đổi, khi mở lại app (`ON_RESUME`) và chạy nền qua `WorkManager`. |
+| **Edge AI Tầng 1 — Fast Path NLP & Action Agent** | • Mô hình **TextCNN** chưng cất tri thức từ `XLM-RoBERTa-base` (Semi-Supervised Knowledge Distillation trên 20.000 câu không nhãn), xuất file `finmate_textcnn.tflite` (`1,30 MB`) + `vocab.json` + bộ bóc tiền/thời gian `VietnameseAmountParser` (hỗ trợ cả `2tr5 hàng tháng`, `45k5`, `2 củ rưỡi`, `50 cành`). Suy luận `< 10 ms` ngay trên CPU.<br>• **Offline Action Agent (`ChatActionParser`)**: hiểu và **tự tạo thật** Sổ nợ (Cho vay/Đi vay), Ngân sách tháng, Mục tiêu tiết kiệm (kèm hạn), Giao dịch định kỳ, Chuyển tiền giữa 2 ví, truy vấn Sổ nợ/Mục tiêu và trả lời hội thoại + kiến thức tài chính.<br>• **Bộ nhớ tự học cá nhân (`nlp_corrections`)**: tự ghi nhớ thói quen đặt tên của riêng từng người dùng. |
+| **Edge AI Tầng 2 — Offline Receipt OCR** | **CameraX + Google ML Kit Text Recognition v2 (Bundled)** nhận diện hóa đơn không cần mạng + `ReceiptParser` bóc chuẩn `TỔNG CỘNG` (lọc tiền khách đưa/tiền thừa/MST), nhận diện ảnh chụp màn hình chuyển khoản ngân hàng, **tách từng món hàng (Line-Item OCR)** và nhận ảnh trực tiếp qua **Share-to-Log**. |
+| **Edge AI Tầng 3 — Slow Path RAG & Local SLM** | **MediaPipe LLM Inference (`tasks-genai`)** nạp model lượng tử 4-bit (`.task`/`.bin`) từ bộ nhớ ngoài qua SAF (giữ APK nhẹ) + `BuildRagContextUseCase` đóng gói JSON số liệu thật từ Room DB sinh lời khuyên **0% bịa số liệu** (có `RuleBasedAdvisorFallback` khi chưa nạp file model SLM). |
+| **Tính năng khác biệt thị trường** | • **Luồng thống nhất Ví Ngân hàng ↔ VietQR Offline (Privacy-First):** gắn STK cục bộ theo từng Ví Ngân hàng trên máy (không đẩy lên Cloud), tạo QR tĩnh/động nhận tiền nhanh ngay trên thẻ ví, chuyển nhanh nhiều ví ngân hàng trong Sổ nợ + nút 1 chạm *Đã thu vào ví này*.<br>• **Zero-Tap Auto-Logging:** đọc thông báo biến động số dư VCB, MB, TCB, BIDV, ACB, TPBank, MoMo, ZaloPay ngay trên máy (`NotificationListenerService`) + 4 nút giả lập demo 1 chạm.<br>• **Radar Hành vi:** Heatmap 7×4 khung giờ, Latte Factor (quy đổi ×12 tháng), Chi tiêu theo Cảm xúc (Mood Tag), Thử thách Ngày 0 Đồng 28 ngày.<br>• **AI Lộ trình Mục tiêu (Goal Coach)** & **3 Tính cách Trợ lý (Persona)**. |
 
 ---
 
 ## 2. Hướng dẫn cài đặt & chạy app cho bạn cùng nhóm
 
-1. Clone repo GitHub về máy:
+1. Clone hoặc cập nhật nhánh `main` mới nhất từ GitHub:
    ```bash
    git clone https://github.com/PoemN-1212/FinMate-AI.git
    ```
-2. Mở thư mục `FinMate-AI` bằng **Android Studio** (chờ Gradle Sync hoàn tất — file `local.properties` sẽ tự sinh).
-3. Chọn máy ảo Android (khuyến nghị API 34–37, RAM ≥ 4 GB) hoặc điện thoại thật bật **USB Debugging** (`minSdk = 24`).
-4. Bấm **Run (▶)** để cài đặt app.
-5. **Không cần cài thêm XAMPP hay chạy server cục bộ**: ứng dụng đã nối sẵn với **Supabase Cloud** (`finmate-ai`) và dữ liệu mẫu đã được nạp sẵn trên Database!
+   *(Nếu đã clone trước đó chỉ cần chạy `git checkout main` và `git pull origin main`.)*
+2. Mở thư mục dự án bằng **Android Studio** (chờ Gradle Sync hoàn tất — file `local.properties` sẽ tự sinh).
+3. Chọn máy ảo Android (`API 34–37`) hoặc cắm điện thoại Android thật bật **USB Debugging** (`minSdk = 24`).
+4. Bấm **Run (▶)** để cài đặt ứng dụng **FinMate**.
+5. **Không cần cài XAMPP hay chạy server cục bộ:** app nối thẳng tới **Supabase Cloud** qua HTTPS và dữ liệu mẫu đã có sẵn cho tất cả tài khoản test!
 
 ---
 
 ## 3. Danh sách 4 tài khoản mẫu đã nạp sẵn trên Database Supabase
 
-Toàn bộ dữ liệu dưới đây đã được nạp trực tiếp trên **Supabase Cloud** — chỉ cần đăng nhập trên bất kỳ máy nào là dữ liệu tự động kéo về máy trong 1–2 giây:
+Toàn bộ dữ liệu dưới đây đã có sẵn trên **Supabase Cloud** — chỉ cần đăng nhập trên bất kỳ điện thoại hay máy ảo nào là dữ liệu tự động kéo về sau 1–2 giây:
 
-| # | Vai trò | Email | Mật khẩu | Họ tên | Câu hỏi bảo mật → Đáp án | Dữ liệu đã nạp sẵn trên Cloud & Mục đích test |
+| # | Vai trò | Email | Mật khẩu | Họ tên | Câu hỏi bảo mật → Đáp án | Vai trò & Dữ liệu mẫu sẵn có |
 | :-: | :---: | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`ADMIN`** | `demo@finmate.app` | `Demo@1234` | Nguyễn Minh Anh | *(Bấm nút **"Tạo / Dùng tài khoản demo"** 1 chạm)* | **Tài khoản Demo tổng hợp đầy đủ nhất:** 3 ví, **34 giao dịch** (T10–T12/2026, đủ 9 danh mục, có Latte Factor, đỉnh tối T6–T7, đột biến Z-score `680k`, Streak 6 ngày), **5 ngân sách** (có mục đỏ >100% & vàng >80%), **3 mục tiêu có hạn** (test AI Goal Coach), **3 lịch định kỳ**, **4 khoản Sổ nợ/Split Bill** (test VietQR), **3 cụm AI tự học**, **13 tin chat** + mở được **Admin Console**. |
-| **2** | **`ADMIN`** | `admin@finmate.app` | `Admin@1234` | Quản Trị Viên FinMate | *Tên trường đại học của bạn là gì?* → **`finmate`** | **Tài khoản Quản trị chính:** 3 ví, **31 giao dịch**, 4 ngân sách, **3 mục tiêu**, 2 lịch định kỳ, **4 khoản Sổ nợ**, **3 cụm AI tự học**, **5 tin chat** — dùng để test **Admin Console** (khóa/mở khóa `sinhvien@finmate.app`, xem Audit Logs). |
-| **3** | **`USER`** | `sinhvien@finmate.app` | `User@1234` | Trần Bảo Ngọc | *Món ăn yêu thích của bạn là gì?* → **`bun bo`** | **Tài khoản Người dùng thường có full dữ liệu:** 3 ví, **31 giao dịch**, 4 ngân sách, **3 mục tiêu**, 2 lịch định kỳ, **4 khoản Sổ nợ**, **3 cụm AI tự học**, **5 tin chat** — dùng để test góc nhìn `USER` (không có nút Admin Console) và test bị Admin khóa/mở khóa. |
-| **4** | **`USER`** | `testmoi@finmate.app` | `Test@1234` | Lê Minh Khoa | *Thành phố bạn sinh ra là ở đâu?* → **`sai gon`** | **Tài khoản trắng (Cold-Start — 0 giao dịch):** giữ nguyên sạch để test giao diện trống, test **Quên mật khẩu 2 bước** (đáp án `sai gon`), test **Nạp dữ liệu mẫu** trong Cài đặt (có sẵn đầy đủ thẻ Cảm xúc `Mood`), test **Nhập CSV** và test tạo mới khi bật Airplane Mode. |
-
-> **Mẹo kiểm thử Thẻ Cảm xúc (Mood Analytics):** Hiện cột `mood` lưu cục bộ trên Room SQLite v5 để đảm bảo tương thích ngược với Cloud. Để thấy ngay biểu đồ Cảm xúc đầy đủ mà không cần gắn tay từng giao dịch, bạn hãy đăng nhập `testmoi@finmate.app` → vào **Sổ & Mục → Cài đặt → Nạp dữ liệu mẫu tiếng Việt (Demo)** (bộ nạp trong app sẽ tự gắn sẵn 4 cảm xúc `Thiết yếu / Vui vẻ / Xã giao / Stress` cho 25+ giao dịch), hoặc mở sửa 2–3 giao dịch bất kỳ ở tài khoản `demo@finmate.app` và chọn thẻ cảm xúc!
+| **1** | **`ADMIN`** | `admin@finmate.app` | `Admin@1234` | Quản Trị Viên FinMate | *Tên trường đại học của bạn là gì?* → **`finmate`** | **Tài khoản Quản trị chuyên biệt:** đăng nhập mở thẳng **FinMate Admin Portal** (Biểu đồ Donut cơ cấu User/Trạng thái, Top 5 hoạt động ẩn danh, Quản lý & Chi tiết User, Khóa/Mở khóa, Đổi quyền, Audit Log; có nút chuyển sang *Ví cá nhân*). Dữ liệu cá nhân đi kèm: 3 ví, 31 GD, 4 ngân sách, 3 mục tiêu, 2 định kỳ, 4 sổ nợ, 3 AI tự học. |
+| **2** | **`USER`** | `demo@finmate.app` | `Demo@1234` | Nguyễn Minh Anh | *(Nút 1 chạm **"Tạo / Dùng tài khoản demo"**)* | **Tài khoản User Demo đầy đủ nhất (KHÔNG thấy Admin):** 3 ví, **35+ giao dịch** (T10–T12/2026, đủ 9 danh mục, có Latte Factor, đỉnh tối T6–T7, đột biến Z-score `680k`), **5 ngân sách** (có mục đỏ >100% & vàng >80%), **3 mục tiêu có hạn**, **3 lịch định kỳ**, **4 khoản Sổ nợ/Split Bill**, **3 cụm AI tự học**, **15+ tin chat**. |
+| **3** | **`USER`** | `sinhvien@finmate.app` | `User@1234` | Trần Bảo Ngọc | *Món ăn yêu thích của bạn là gì?* → **`bun bo`** | **Tài khoản User đầy đủ dữ liệu:** 3 ví, 31 GD, 4 ngân sách, 3 mục tiêu, 2 định kỳ, 4 sổ nợ, 3 AI tự học — dùng để test góc nhìn người dùng thường & test bị `admin@finmate.app` **khóa / mở khóa**. |
+| **4** | **`USER`** | `testmoi@finmate.app` | `Test@1234` | Lê Minh Khoa | *Thành phố bạn sinh ra là ở đâu?* → **`sai gon`** | **Tài khoản trắng (Cold-Start — 0 giao dịch):** test giao diện trống, **Quên mật khẩu 2 bước** (`sai gon`), bấm **"Nạp dữ liệu mẫu"** (có sẵn 4 thẻ Cảm xúc `Mood`), **Nhập CSV**, và tạo mới khi bật Airplane Mode. |
 
 ---
 
 ## 4. Mô tả chi tiết TOÀN BỘ chức năng hiện có trong ứng dụng
 
-### 4.1. Xác thực, Tài khoản, Bảo mật & Phân quyền Admin (RBAC)
+### 4.1. Xác thực, Bảo mật & FinMate Admin Portal (RBAC tách biệt)
 
-1. **Đăng nhập (`AuthFlow.kt`):**
-   - Nhập Email & Mật khẩu (có nút mắt ẩn/hiện mật khẩu), tự động kiểm tra định dạng hợp lệ.
-   - Tùy chọn **Nhớ đăng nhập**: lưu phiên an toàn để có thể mở lại app ngay cả khi mất mạng hoàn toàn.
-   - Nút **Tạo / Dùng tài khoản demo**: đăng nhập 1 chạm vào `demo@finmate.app` để trải nghiệm ngay.
-   - Chặn đăng nhập ngay nếu tài khoản đang ở trạng thái **`LOCKED`** (bị Admin khóa).
-2. **Đăng ký tài khoản mới:**
-   - Nhập Họ tên, Email, Mật khẩu + Xác nhận mật khẩu (hiển thị thanh **Độ mạnh mật khẩu** theo thời gian thực: Yếu / Trung bình / Mạnh).
-   - Chọn **Câu hỏi bảo mật** và nhập đáp án (được băm `bcrypt` lưu trong schema `private.user_security` trên Postgres — ngay cả API của chính user cũng không đọc ngược được hash).
-   - Tự động khởi tạo 3 ví mặc định (*Tiền mặt*, *Ngân hàng*, *Ví điện tử*) và tin nhắn chào mừng.
-3. **Quên mật khẩu 2 bước (Không cần gửi mail OTP):**
-   - Bước 1: Nhập Email → gọi RPC `get_security_question` hiển thị đúng câu hỏi bảo mật của tài khoản.
-   - Bước 2: Nhập đáp án bảo mật + mật khẩu mới → gọi RPC `reset_password_with_security_answer` xác minh hash và đổi mật khẩu tức thì.
-4. **Khóa ứng dụng (`AppLockScreen.kt`):**
-   - Bàn phím số **PIN 4 chữ số** (băm bằng `PBKDF2WithHmacSHA256` kèm salt ngẫu nhiên, không lưu PIN dạng chữ thường).
-   - Hỗ trợ **Mở khóa Sinh trắc học** (`BiometricPrompt` — vân tay / khuôn mặt Android).
-   - Tự khóa lại mỗi khi thoát hoàn toàn và mở lại ứng dụng.
-5. **Admin Console (`AdminConsoleScreen.kt` — chỉ hiện với vai trò `ADMIN`):**
-   - **Thẻ KPI hệ thống:** Tổng người dùng, Đang hoạt động, Đang bị khóa, Số Admin, Người dùng mới 7 ngày, Tổng giao dịch, Tổng ví, Tổng mục tiêu toàn hệ thống.
-   - **Quản lý Người dùng:** Tìm kiếm theo tên/email, lọc theo trạng thái (`Tất cả / Hoạt động / Bị khóa / Admin`), xem số ví & số giao dịch của từng tài khoản (**bảo vệ quyền riêng tư:** Admin tuyệt đối không đọc được nội dung/ghi chú chi tiêu cá nhân).
-   - **Thao tác quản trị:** **Khóa / Mở khóa** tài khoản (khi khóa sẽ thu hồi phiên `auth.sessions` và chặn ngay ở lớp RLS Postgres), **Nâng/Hạ vai trò** `USER ↔ ADMIN` (chặn tự hạ quyền chính mình).
-   - **Tab Nhật ký kiểm toán (`Audit Log`):** Ghi lại toàn bộ lịch sử thao tác quản trị (ai thực hiện, hành động gì, thời gian nào).
+1. **Đăng nhập / Đăng ký (`AuthFlow.kt`):**
+   - Đăng nhập bằng Email & Mật khẩu (có nút mắt ẩn/hiện mật khẩu, tùy chọn *Nhớ đăng nhập* cho phép mở app khi mất mạng), nút 1 chạm **Tạo / Dùng tài khoản demo** (`demo@finmate.app`, vai trò `USER` thuần).
+   - Đăng ký kiểm tra độ mạnh mật khẩu theo thời gian thực + chọn **Câu hỏi bảo mật** (đáp án băm `bcrypt` lưu trong schema `private.user_security` trên PostgreSQL).
+   - Chặn đăng nhập ngay lập tức nếu tài khoản đang ở trạng thái **`LOCKED`**.
+2. **Quên mật khẩu 2 bước (không cần email OTP):**
+   - Nhập Email → lấy đúng câu hỏi bảo mật qua RPC → nhập đáp án + mật khẩu mới để đặt lại tức thì.
+3. **Khóa ứng dụng (`AppLockScreen.kt`):**
+   - **Mã PIN 4 số** băm `PBKDF2WithHmacSHA256` kèm salt ngẫu nhiên + mở khóa **Vân tay / Khuôn mặt (`BiometricPrompt`)**.
+4. **Phân quyền RBAC tách bạch & FinMate Admin Portal (`AdminConsoleScreen.kt`):**
+   - **Tài khoản `USER` thường:** tuyệt đối **không hiển thị** bất kỳ nút, badge hay chữ nào liên quan đến Admin; lớp Postgres RLS & RPC cũng chặn cứng mọi truy cập trái phép.
+   - **Tài khoản `ADMIN` (`admin@finmate.app`):** đăng nhập sẽ mở **thẳng vào FinMate Admin Portal** (có nút **`Ví cá nhân`** góc trên để chuyển sang giao diện quản lý chi tiêu cá nhân khi cần, và nút **Đăng xuất** trực tiếp trên thanh tiêu đề).
+   - **Tab 1 — Tổng quan Admin:**
+     - **6 Thẻ KPI:** Tổng tài khoản, Đang hoạt động, Đang bị khóa, Mới 7 ngày, Tổng giao dịch, Tổng Ví · Mục tiêu.
+     - **Biểu đồ Tròn đôi (Donut Chart):** hiển thị trực quan cơ cấu **Trạng thái tài khoản** (*Hoạt động vs Bị khóa*, % ở tâm) và **Phân bổ vai trò** (*User vs Admin*).
+     - **Biểu đồ Cột ngang — Top 5 Hoạt động ẩn danh:** so sánh mức độ tương tác (số giao dịch & số ví) giữa các tài khoản mà **không truy cập nội dung chi tiêu cá nhân** (bấm vào từng dòng để xem chi tiết tài khoản).
+     - **Chỉ số Vận hành & An toàn:** TB giao dịch/user, TB ví/user, tỷ lệ hoạt động (%), trạng thái bảo mật (`RLS PostgreSQL`, `RBAC RPC`, `Edge AI On-Device`) + khung Nguyên tắc bảo vệ quyền riêng tư.
+   - **Tab 2 — Quản lý Người dùng:**
+     - Tìm kiếm theo tên/email, lọc nhanh theo Vai trò (`Admin / User`) và Trạng thái (`Hoạt động / Đã khóa`).
+     - Chạm vào từng tài khoản mở **BottomSheet Chi tiết Tài khoản** (Avatar, Ngày tạo, Lần đăng nhập gần nhất, Số giao dịch, Số ví, Vai trò, Trạng thái).
+     - Thao tác **Khóa / Mở khóa** (thu hồi ngay phiên `auth.sessions` và chặn ở RLS) và **Cấp / Hạ quyền Admin** đều có **hộp thoại xác nhận** tránh bấm nhầm (chặn tự khóa/tự hạ quyền chính mình).
+   - **Tab 3 — Audit Log (Nhật ký kiểm toán):**
+     - Ghi vết đầy đủ các hành động quản trị với nhãn phân màu (`LOCK_USER`, `UNLOCK_USER`, `CHANGE_ROLE`…), email người thực hiện, đối tượng bị tác động và dấu thời gian.
 
 ---
 
 ### 4.2. Tab 1 — Tổng quan (Dashboard) & Radar Hành vi
 
-1. **Thanh trên cùng:** Logo Ngọc Trai (Pearl Snowflake Wallet), lời chào cá nhân hóa theo chủ đề, và **Badge trạng thái đồng bộ Cloud**:
-   - Xanh **`Đã đồng bộ`**: toàn bộ dữ liệu trên máy đã khớp Supabase.
-   - Vàng **`Chờ (N)`**: đang có N thay đổi chưa đẩy lên Cloud (bấm vào để đồng bộ ngay lập tức).
-   - Vàng **`Offline`**: máy đang không có mạng, app vẫn hoạt động bình thường trên SQLite.
-   - Xanh dương **`Đồng bộ...`**: đang chạy Push/Pull Delta Sync.
-2. **Bộ chọn tháng (`< Tháng 12, 2026 >`):** Bấm `<` / `>` để xem số liệu các tháng trước/sau; bấm vào tên tháng để quay nhanh về tháng hiện tại.
-3. **Thẻ Số dư Tổng quan (Hero Card):**
-   - Hiển thị **Tổng số dư** cộng dồn tất cả các ví đang hoạt động.
-   - Nút biểu tượng **Con mắt**: ẩn toàn bộ con số thành `•••••• đ` (bảo vệ riêng tư nơi công cộng).
-   - **Dòng tiền ròng tháng** (`Thu - Chi`) và **Tỷ lệ tiết kiệm (%)**.
-   - 2 ô **Thu nhập** & **Chi tiêu** kèm **chỉ số so sánh với tháng trước** (VD: `+12% vs T11`, `-8% vs T11`).
-4. **Dải Ví & Tài khoản (cuộn ngang):** Hiển thị từng ví (*Tiền mặt*, *Ngân hàng*, *Ví điện tử*…) kèm số dư thực tế hiện tại; bấm vào để sang màn quản lý ví.
-5. **Thẻ Sức khỏe Tài chính & Dự báo (`FinancialAnalyticsEngine` — 100% On-Device):**
-   - **Điểm Sức khỏe Tài chính (`0–100`)** kèm xếp hạng (*Xuất sắc / Tốt / Trung bình / Cần chú ý*) dựa trên tỷ lệ tiết kiệm, kỷ luật ngân sách và nhịp chi tiêu.
-   - **Chuỗi ngày ghi chép (Streak)** + danh hiệu gamification (*Khởi đầu / Bền bỉ / Kỷ luật vàng*…).
-   - **Safe-to-Spend (An toàn để tiêu mỗi ngày)** & cảnh báo tốc độ đốt tiền (**Burn-Rate**).
-6. **Thẻ Phát hiện Chi tiêu Bất thường & Trùng lặp:**
-   - Tự động quét chi tiêu trong tháng bằng thuật toán thống kê **Z-score** để chỉ mặt các khoản đột biến bất thường (VD: tiệc `680k` vượt xa mức ăn uống thường ngày).
-   - Phát hiện giao dịch nghi ngờ bấm đúp / trùng lặp (cùng số tiền, cùng danh mục trong vòng `< 5 phút`). Bấm vào từng cảnh báo để mở thẳng giao dịch đó kiểm tra/xóa.
-7. **Thẻ Lối tắt Ghi nhanh bằng Trợ lý AI:** Bấm 1 chạm chuyển sang Tab Trợ lý AI.
-8. **Thẻ "Radar Hành vi & Ngày 0 Đồng" → Bấm mở bảng phân tích chuyên sâu (`BehavioralInsightsSheet.kt`):**
-   - **1) Bản đồ nhiệt Khung giờ chi tiêu (Heatmap 7×4):** Ma trận 7 ngày (`T2 → CN`) × 4 khung giờ (`Sáng 5h–11h`, `Trưa 11h–14h`, `Chiều 14h–18h`, `Tối 18h–5h`), tô màu đậm dần theo số tiền và tự viết kết luận khung giờ rò rỉ mạnh nhất (VD: *"Khung giờ rò rỉ mạnh nhất: Tối T7 (gấp 2,4× mức TB) — khung giờ cuối tuần dễ vung tay!"*).
-   - **2) Radar Rò rỉ tiền ngầm (Hiệu ứng Latte Factor):** Tự động gom nhóm 4 khoản chi vặt dễ cháy túi (*🧋 Cà phê & Trà sữa*, *🛍️ Mua sắm nhỏ / Săn sale*, *🛵 Gọi xe công nghệ*, *🍿 Ăn vặt & Tiện lợi*), tính tổng tháng, **quy đổi thất thoát 1 năm (`×12`)** và chỉ ra số tiền tiết kiệm được nếu cắt giảm 30%.
-   - **3) Chi tiêu theo Cảm xúc (Mood Analytics):** Phân tích tỷ trọng & mức chi trung bình/lần theo 4 tâm trạng (`🎯 Thiết yếu`, `😊 Vui vẻ`, `🥂 Xã giao`, `😤 Stress`); tự bật cảnh báo tâm lý nếu mức chi lúc *Stress* cao hơn *Thiết yếu*.
-   - **4) Thử thách Ngày 0 Đồng (28 ngày):** Lưới 28 ô lịch kiểu **GitHub Contribution Graph** đánh màu 3 cấp độ: Xanh đậm (`0đ` chi ngoài thiết yếu — Hoàn hảo), Xanh nhạt (`≤ 100k`), Cam/Đỏ (`> 100k`), đếm chuỗi 0đ hiện tại, ước tính tiền giữ lại được và nút chuyển nhanh sang nạp **Mục tiêu tiết kiệm**.
-9. **Biểu đồ Tròn (Donut Chart) & Biểu đồ Cột 6 tháng:**
-   - Donut Chart vẽ trực tiếp bằng Compose Canvas hiển thị Tổng chi ở tâm và danh sách tỷ trọng % từng danh mục.
-   - Biểu đồ Cột nhóm 6 tháng gần nhất đối chiếu **Thu nhập (Xanh)** vs **Chi tiêu (Đỏ)**.
-10. **Cảnh báo Ngân sách tháng & 5 Giao dịch gần nhất:**
-    - Thanh tiến độ ngân sách đổi màu theo ngưỡng (Xanh `< 80%`, Vàng `80–99%`, Đỏ `≥ 100%`).
-    - 5 giao dịch mới nhất kèm badge nguồn (`Chat AI`, `OCR`, `Ngân hàng`, `Định kỳ`, `Sổ nợ`) và biểu tượng cảm xúc (nếu có). Bấm vào để chỉnh sửa/xóa; bấm nút tròn **`+`** góc dưới phải để ghi nhanh giao dịch mới.
+1. **Thanh tiêu đề & Bộ chọn tháng:** Logo Ngọc Trai (Pearl Wallet), lời chào theo chủ đề *(gọn sạch, đồng bộ nền tự chạy im lặng)*, và thanh chọn tháng `< Tháng 12, 2026 >` (chạm để về tháng hiện tại).
+2. **Thẻ Số dư Tổng quan (Hero Card):** Tổng số dư cộng dồn các ví, nút mắt **Ẩn/Hiện số tiền**, Dòng tiền ròng tháng (`Thu - Chi`), Tỷ lệ tiết kiệm (%), và 2 ô Thu / Chi kèm **% biến động so với tháng trước (MoM Delta)**.
+3. **Dải Ví & Tài khoản (cuộn ngang):** Hiển thị số dư thực tế từng ví (*Tiền mặt*, *Ngân hàng*, *Ví điện tử*…).
+4. **Sức khỏe Tài chính & Dự báo (`FinancialAnalyticsEngine`):** Điểm `0–100` + xếp hạng, chuỗi ngày ghi chép (**Streak** + huy hiệu), **Safe-to-Spend** (an toàn để tiêu mỗi ngày) và cảnh báo tốc độ tiêu **Burn-Rate**.
+5. **Phát hiện Chi tiêu Bất thường & Trùng lặp:** Quét đột biến bằng **Z-score** (VD: tiệc `680k`) và cảnh báo giao dịch nghi trùng lặp trong `< 5 phút`.
+6. **Thẻ Radar Hành vi & Ngày 0 Đồng → Bấm mở `BehavioralInsightsSheet.kt`:**
+   - **Bản đồ nhiệt Khung giờ 7×4 (`T2–CN` × `Sáng/Trưa/Chiều/Tối`):** tô màu nóng/lạnh và tự kết luận khung giờ rò rỉ mạnh nhất.
+   - **Radar Rò rỉ tiền ngầm (Latte Factor):** gom 4 nhóm rò rỉ nhỏ (*Cà phê & Trà sữa*, *Mua sắm nhỏ / Săn sale*, *Gọi xe công nghệ*, *Ăn vặt & Tiện lợi*), quy đổi tổng thất thoát **cả năm (`×12`)** và gợi ý cắt giảm 30%.
+   - **Chi tiêu theo Cảm xúc (Mood Analytics):** phân tích theo 4 tâm trạng (`🎯 Thiết yếu`, `😊 Vui vẻ`, `🥂 Xã giao`, `😤 Stress`), cảnh báo tâm lý nếu chi lúc *Stress* cao hơn *Thiết yếu*.
+   - **Thử thách Ngày 0 Đồng (28 ngày):** lưới lịch xanh kiểu GitHub (`0đ Hoàn hảo` / `≤ 100k` / `> 100k`) + nút chuyển nhanh sang Mục tiêu tiết kiệm.
+7. **Thẻ tóm tắt Sổ nợ, Biểu đồ Donut cơ cấu chi tiêu, Biểu đồ Cột 6 tháng, Cảnh báo Ngân sách tháng, 5 Giao dịch gần nhất** & nút nổi **`+`** thêm nhanh giao dịch.
 
 ---
 
-### 4.3. Tab 2 — Trợ lý AI (Edge AI Chat Fast Path & Slow Path)
+### 4.3. Tab 2 — Trợ lý FinMate (Edge AI Fast Path, Action Agent & Slow Path RAG)
 
-1. **Thanh chọn 3 Tính cách Trợ lý AI (AI Persona):**
-   - **Chuyên gia:** điềm đạm, logic, tập trung vào con số và kỷ luật tài chính.
-   - **Bạn thân Gen Z:** gần gũi, thân thiện, vui tính, dùng từ ngữ trẻ trung.
-   - **Nghiêm khắc:** thẳng thắn, "cà khịa" nhẹ nhưng đúng trọng tâm mỗi khi bạn vung tay hoặc sắp vượt ngân sách.
-   - Áp dụng đồng bộ cho cả phản hồi ghi tiêu, thống kê, tư vấn RAG/SLM và Lộ trình Mục tiêu.
-2. **Luồng Fast Path NLP (`< 10 ms`, 100% Offline):**
-   - Nhập tiếng Việt tự nhiên, chấp nhận viết tắt, tiếng lóng, thiếu dấu:
-     - **Ghi chi tiêu (`LOG_EXPENSE`):** `"sáng ăn bún bò 45k"`, `"cf highland 55k"`, `"do xang 50 canh"`, `"ck tien nha 3tr5"`, `"mua áo shopee 250.000đ"`.
-     - **Ghi thu nhập (`LOG_INCOME`):** `"nhận lương 12tr5"`, `"thưởng dự án 1.5tr"`, `"mẹ cho 2 củ rưỡi"`.
-     - **Hỏi thống kê SQL (`QUERY_SUMMARY`):** `"hôm nay tiêu bao nhiêu?"`, `"tuần này ăn uống hết bao nhiêu?"`, `"tháng này mua sắm hết bao nhiêu?"`, `"tháng trước tổng thu nhập bao nhiêu?"` → chạy trực tiếp câu lệnh SQL `SUM`/`GROUP BY` trên Room DB (**0% ảo giác / bịa số**).
-   - Mỗi câu trả lời bot hiển thị rõ nhãn minh bạch công cụ & tốc độ xử lý (VD: `TextCNN .tflite · 3.5 ms · 96%` hoặc `Bộ nhớ cá nhân · 100%` hoặc `Fast Path SQL · 0% ảo giác`).
-   - Ngay dưới tin nhắn ghi giao dịch có nút **"Chỉnh sửa"** để mở `AddEditTransactionSheet` sửa lại số tiền/danh mục/ví/cảm xúc.
-3. **Tự học theo thói quen cá nhân (On-Device Personalization):**
-   - Khi người dùng bấm **Chỉnh sửa** giao dịch vừa tạo từ Chat/OCR và đổi sang danh mục khác, `PersonalNlpMemoryStore` tự động ghi nhớ cụm từ đó vào bảng `nlp_corrections` (cả local & sync Cloud).
-   - Lần sau gõ lại cụm từ tương tự, app ưu tiên nhận diện chính xác **100%** theo thói quen riêng của bạn!
-4. **Nhập bằng Giọng nói tiếng Việt (`vi-VN`):**
-   - Bấm biểu tượng **Micro** cạnh ô nhập tin nhắn để nói trực tiếp câu ghi tiêu/hỏi thống kê bằng tiếng Việt.
-5. **Luồng Slow Path — AI Tư vấn Tài chính (`ADVICE_REQUEST` + On-Device RAG):**
-   - Kích hoạt tự động khi hỏi câu tư vấn (VD: *"Tháng này tôi tiêu hoang mục nào? Lập kế hoạch tiết kiệm với 800k còn lại"*) hoặc bấm trực tiếp nút **"AI Tư vấn"** trên thanh gợi ý.
-   - `BuildRagContextUseCase` trích xuất JSON số liệu thật từ Room DB (Thu/Chi, Số dư, Top danh mục tốn nhất, Danh mục vượt ngân sách, Điểm sức khỏe, Safe-to-Spend) → đưa vào **Local SLM (MediaPipe `tasks-genai`)** nếu người dùng đã nạp file model `.task`/`.bin`, hoặc chạy **`RuleBasedAdvisorFallback`** theo đúng Persona đang chọn — luôn đảm bảo **100% số liệu thật**.
-6. **Chip gợi ý nhanh & Xóa lịch sử chat:** Dải câu mẫu phía trên ô gõ giúp test nhanh bằng 1 chạm; nút thùng rác góc phải xóa lịch sử hội thoại.
+1. **Thanh đổi 3 Tính cách Trợ lý (AI Persona):** **Chuyên gia** (điềm đạm), **Bạn thân Gen Z** (vui tính), **Nghiêm khắc** ("cà khịa" nhẹ giữ kỷ luật) — áp dụng đồng bộ cho toàn bộ phản hồi Chat, Action Agent, RAG và Goal Coach.
+2. **Offline Action Agent (`ChatActionParser.kt` — Ra lệnh tự tạo thật vào Database trong `< 5 ms`):**
+   - **Tạo Sổ nợ (Cho vay / Đi vay):** `"cho Minh Khôi vay 200k tiền lẩu"`, `"Hoàng Nam nợ mình 150k tiền cơm"`, `"mình nợ Ngọc Anh 55k trà sữa"`, `"mượn Tuấn 1tr2 đóng học phí"`.
+   - **Truy vấn Sổ nợ:** `"ai đang nợ mình?"`, `"xem sổ nợ"` → in danh sách thật & tổng phải thu/phải trả.
+   - **Đặt / Cập nhật Ngân sách tháng:** `"đặt ngân sách ăn uống 2tr"`, `"tạo hạn mức mua sắm 800k tháng sau"`.
+   - **Tạo & Xem Mục tiêu tiết kiệm:** `"tạo mục tiêu mua iPad 15tr trong 6 tháng"`, `"xem mục tiêu tiết kiệm"` (tự tính hạn & số tiền cần để dành mỗi ngày).
+   - **Tạo Giao dịch định kỳ:** `"tạo lịch định kỳ tiền trọ 2tr5 hàng tháng"`, `"lịch định kỳ lương thực tập 8tr5 hàng tháng"`.
+   - **Chuyển tiền giữa 2 ví:** `"chuyển 1tr từ ngân hàng sang tiền mặt"`, `"nạp 500k từ ngân hàng vào momo"` (tạo giao dịch `TRANSFER` đúng 2 ví, kèm nút *Chỉnh sửa*).
+   - **Hội thoại & Kiến thức tài chính:** hiểu chào hỏi (*"xin chào"*), *"bạn làm được gì?"*, *"cảm ơn"*, và giải thích rõ *Quy tắc 50/30/20*, *Quỹ dự phòng khẩn cấp*, *Lãi kép*, *Chiến lược trả nợ Snowball/Avalanche*, *Mẹo tiết kiệm* (nếu người dùng đã nạp file Local SLM `.task`, câu hỏi kiến thức sẽ tự động chuyển cho SLM trả lời tự do như ChatGPT!).
+3. **Fast Path NLP (`TextCNN .tflite` 1,30 MB + `VietnameseAmountParser`):**
+   - Ghi nhanh chi tiêu / thu nhập tiếng Việt lóng, viết tắt, thiếu dấu (`"sáng ăn bún bò 45k"`, `"cf highland 55k"`, `"do xang 50 canh"`, `"nhận lương 12tr5"`), có nút **Chỉnh sửa giao dịch** ngay dưới bong bóng bot + cảnh báo tức thì nếu vừa vượt 80%/100% ngân sách.
+   - Hỏi thống kê SQL chính xác 100% (`"hôm nay tiêu bao nhiêu?"`, `"tháng này ăn uống hết bao nhiêu?"`).
+4. **Tự học theo thói quen cá nhân (On-Device Personalization):**
+   - Khi bấm *Chỉnh sửa* giao dịch từ Chat/OCR và đổi sang danh mục khác, app tự lưu cụm từ vào bảng `nlp_corrections` để lần sau đoán đúng 100% theo cách nói riêng của bạn.
+5. **Nhập bằng Giọng nói tiếng Việt (`vi-VN`):** bấm nút **Micro** cạnh ô nhập.
+6. **Slow Path AI Tư vấn (`ADVICE_REQUEST` + On-Device RAG + Local SLM):**
+   - Bấm nút **"AI Tư vấn"** hoặc hỏi *"Tháng này tôi tiêu hoang mục nào? Lập kế hoạch tiết kiệm với 800k còn lại"* → đóng gói JSON số liệu thật từ Room DB để tư vấn **0% bịa số liệu**.
+7. **Hỗ trợ bàn phím hoàn chỉnh:** khung nhập + chip gợi ý luôn nổi gọn phía trên bàn phím và tự cuộn tới tin nhắn mới nhất.
 
 ---
 
 ### 4.4. Tab 3 — Quét Hóa đơn (Offline OCR, Tách món & Share-to-Log)
 
-1. **Chụp trực tiếp bằng CameraX:**
-   - Xin quyền Camera chuẩn Android, hiển thị khung ngắm trực tiếp (Live Preview), nút bật/tắt **Đèn Flash**, và nút chụp tròn lớn.
-2. **Chọn ảnh từ Thư viện (`PickVisualMedia`):**
-   - Hỗ trợ chọn ảnh hóa đơn siêu thị, quán ăn hoặc **ảnh chụp màn hình chuyển khoản ngân hàng (VCB, MB, Techcombank, MoMo, ZaloPay)** ngay trên máy ảo hoặc điện thoại thật.
-3. **Nút "Thử ngay" (Hóa đơn mẫu Bách Hóa Xanh):**
-   - Chạy thử toàn bộ pipeline `ReceiptParser` + `TextCNN .tflite` ngay lập tức (kể cả khi máy ảo không có ảnh hóa đơn) — chứng minh lọc đúng `TỔNG CỘNG 185.000đ` và loại bỏ `Tiền khách đưa 500.000đ` / `Tiền thừa 315.000đ`, đồng thời tách được từng món hàng!
-4. **Quét tách từng món (Line-Item OCR) & Xác nhận (`ReceiptConfirmSheet.kt`):**
-   - Tự bóc: **Tên cửa hàng / Ngân hàng**, **Tổng tiền**, **Ngày giao dịch**, **Danh mục gợi ý** (qua `HybridNlpEngine`), và **Danh sách từng món hàng** (hỗ trợ cả dòng đơn `Cà phê sữa 35.000` lẫn hóa đơn nhiệt 2 dòng có SL × Đơn giá).
-   - Cho phép chọn giữa 2 chế độ lưu:
-     - **Lưu gộp 1 giao dịch:** lưu theo Tổng cộng hóa đơn.
-     - **Tách lưu N giao dịch:** tích chọn các món muốn lưu riêng — mỗi món được `TextCNN .tflite` tự gán danh mục riêng và lưu thành từng giao dịch độc lập!
-   - Xem lại **Văn bản OCR thô** để đối chiếu, chỉnh sửa Ví/Cảm xúc trước khi lưu.
-   - Lưu ảnh hóa đơn cục bộ (`ReceiptImageStore`) và tự động nén JPEG (`≤ 1 MB`) tải lên **Supabase Storage** (`receipts/<userId>/<txId>.jpg`) khi có mạng; mở lại giao dịch trong Sổ sẽ xem được ảnh hóa đơn đính kèm.
-5. **Share-to-Log (Nhận ảnh chia sẻ từ ứng dụng ngoài):**
-   - Đăng ký `IntentFilter ACTION_SEND (image/*)` trong `AndroidManifest.xml`.
-   - Từ bất kỳ app nào (Thư viện ảnh, Zalo, app Ngân hàng) bấm **Chia sẻ → FinMate AI** → app tự chuyển sang Tab Quét OCR, nhận diện ảnh bill chuyển khoản đó và bật ngay bảng xác nhận lưu giao dịch!
+1. **Chụp CameraX trực tiếp** (có đèn Flash) + **Chọn ảnh từ thư viện** (`PickVisualMedia`) + nút **"Thử ngay"** mẫu hóa đơn Bách Hóa Xanh để test không cần hóa đơn giấy.
+2. **ML Kit Text Recognition v2 (Bundled Offline) + `ReceiptParser`:** bóc chuẩn `TỔNG CỘNG / TOTAL` (loại bỏ tiền khách đưa, tiền thừa, SĐT/MST), nhận diện **ảnh chụp màn hình chuyển khoản ngân hàng**, và **tách từng dòng món hàng (Line-Item OCR)**.
+3. **Bảng xác nhận (`ReceiptConfirmSheet.kt`):** chọn **Lưu gộp 1 giao dịch** hoặc **Tách lưu N giao dịch** theo từng món đã tích chọn (mỗi món tự gán danh mục riêng bằng `TextCNN`), xem văn bản OCR thô, tự nén & tải ảnh hóa đơn lên private bucket `receipts` của Supabase Storage khi có mạng.
+4. **Share-to-Log:** chia sẻ ảnh chụp màn hình bill chuyển khoản từ Thư viện ảnh / Zalo / Ngân hàng sang **FinMate** → tự động mở Tab Quét hóa đơn và bóc tách lưu ngay!
 
 ---
 
 ### 4.5. Tab 4 — Sổ & Mục (5 mục con: Sổ, Ngân sách, Kế hoạch, Sổ nợ, Cài đặt)
 
-#### Mục con 1: `Sổ` (Lịch sử giao dịch & Lịch theo ngày)
-- **Tìm kiếm thời gian thực** theo ghi chú giao dịch.
-- **Lọc đa tiêu chí:** theo Loại (`Tất cả / Chi tiêu / Thu nhập / Chuyển ví`), theo 9 Danh mục, và theo Nguồn (`Thủ công / Chat AI / OCR / Định kỳ / Mục tiêu / Sổ nợ / Ngân hàng`).
-- **Chuyển chế độ Danh sách ↔ Lịch chi tiêu (Calendar Grid):** bấm biểu tượng Lịch góc trên để xem lưới lịch cả tháng, mỗi ngày hiển thị chấm/tổng Thu–Chi; bấm vào 1 ngày cụ thể để lọc đúng giao dịch ngày đó.
-- **Nút xuất nhanh PDF tháng** ngay trên thanh công cụ.
-- **Thêm / Sửa / Xóa giao dịch (`AddEditTransactionSheet.kt`):**
-  - Chọn Loại (`Chi tiêu / Thu nhập / Chuyển ví`), nhập số tiền (format tự động dấu chấm hàng nghìn), chọn Danh mục (9 icon màu riêng), chọn Ví nguồn (và Ví đích nếu chuyển ví), chọn Ngày/Giờ, nhập Ghi chú.
-  - **Gắn thẻ Cảm xúc 1 chạm (Mood Tag):** `🎯 Thiết yếu`, `😊 Vui vẻ`, `🥂 Xã giao`, `😤 Stress` (bấm lại để bỏ chọn).
-  - Hiển thị ảnh hóa đơn thu nhỏ (nếu giao dịch tạo từ OCR).
-
-#### Mục con 2: `Ngân sách` (Budget Management)
-- Hiển thị tổng hạn mức, tổng đã chi và tỷ lệ % chung toàn tháng.
-- Danh sách ngân sách từng danh mục với thanh tiến độ đổi màu (Xanh / Vàng ≥80% / Đỏ ≥100%).
-- **Thêm / Sửa / Xóa hạn mức** cho từng danh mục.
-- Nút **Sao chép từ tháng trước**: nhân bản nhanh toàn bộ định mức ngân sách tháng trước sang tháng đang chọn chỉ với 1 chạm.
-
-#### Mục con 3: `Kế hoạch` (Đa ví, Mục tiêu tiết kiệm + AI Goal Coach, Giao dịch định kỳ)
-1. **Ví & Tài khoản:**
-   - Thêm/sửa/xóa ví (*Tiền mặt*, *Ngân hàng*, *Ví điện tử*, *Thẻ tín dụng*), tùy chỉnh màu sắc và số dư ban đầu.
-   - **Chuyển tiền giữa 2 ví:** ghi nhận giao dịch `TRANSFER` tự trừ ví nguồn & cộng ví đích mà không làm sai lệch tổng Thu/Chi tháng.
-2. **Mục tiêu tiết kiệm & AI Lộ trình (`GoalCoachSheet.kt`):**
-   - Tạo/sửa/xóa mục tiêu tiết kiệm kèm **chọn nhanh hạn hoàn thành** (`1 tháng`, `3 tháng`, `6 tháng`, `12 tháng`, hoặc `Không giới hạn`).
-   - Bấm **Nạp tiền** vào mục tiêu: chọn ví trích tiền → tự cộng tiến độ mục tiêu và ghi giao dịch `GOAL`.
-   - **Bấm nút `AI Lộ trình` (AI Goal Coach):**
-     - Hiển thị trạng thái mục tiêu: **Hoàn thành / Vượt tiến độ / Đúng lộ trình / Cần tăng tốc**.
-     - Tính chính xác số tiền cần để dành **Mỗi ngày / Mỗi tuần / Mỗi tháng** để kịp hạn.
-     - Lời khuyên cá nhân hóa theo đúng **Tính cách AI (Persona)** đang bật.
-     - **Đề xuất cắt giảm từ dữ liệu thật:** tự quét Latte Factor & Top danh mục chi tiêu của chính bạn để gợi ý cụ thể (VD: *"Cắt giảm 30% Cà phê & Trà sữa → tiết kiệm thêm +120k/tháng → rút ngắn `-9 ngày` đạt mục tiêu!"*).
-     - Nút **Hỏi Trợ lý AI lập kế hoạch sâu hơn**: tự gửi prompt có sẵn số liệu mục tiêu sang Tab Chat AI để phân tích chi tiết.
-3. **Giao dịch định kỳ (`RecurringRule`):**
-   - Tạo lịch lặp (`Hàng ngày / Hàng tuần / Hàng tháng / Hàng năm`) cho tiền trọ, Wifi/4G, lương định kỳ…
-   - Công tắc bật/tắt từng lịch, tự động ghi giao dịch khi đến hạn và đẩy thông báo nhắc.
-
-#### Mục con 4: `Sổ nợ` (Sổ Nợ / Cho vay, Chia tiền nhóm Split Bill & VietQR Offline)
-1. **Thẻ tổng quan 2 chiều:** Tổng **Đang cho vay (Phải thu)** vs Tổng **Đang đi vay (Phải trả)** + bộ lọc *Chưa xong / Đã xong / Tất cả*.
-2. **Thêm khoản nợ / cho vay đơn lẻ:** Chọn *Cho vay* hoặc *Đi vay*, nhập tên người, số tiền, hạn trả, ghi chú.
-3. **Chia tiền nhóm (Split Bill):**
-   - Nhập tên buổi đi chơi/ăn uống (VD: *Tiệc lẩu hải sản*), tổng hóa đơn, chọn *Mình ứng trước* hoặc *Người khác trả*.
-   - Thêm danh sách thành viên → chọn **Chia đều** (tự chia đúng theo đầu người kể cả bản thân) hoặc **Nhập số tiền tùy chỉnh từng người**.
-   - Tùy chọn tự ghi **phần chi của mình** vào sổ giao dịch (`source = DEBT`), đồng thời sinh hàng loạt phiếu nợ cho từng thành viên.
-4. **Tạo mã VietQR đòi tiền 100% Offline (`VietQrDialog.kt`):**
-   - Trên mỗi khoản **Cho vay chưa tất toán**, bấm nút **`QR`**.
-   - Nhập **1 lần duy nhất** Ngân hàng (12 ngân hàng VN phổ biến: Vietcombank, MB, Techcombank, BIDV, VietinBank, ACB, TPBank, VPBank, Sacombank, Agribank, HDBank, VIB), Số tài khoản và Tên chủ tài khoản (tự lưu lại cho các lần sau).
-   - App tự mã hóa chuỗi **EMVCo / Napas 247 + CRC16-CCITT** và vẽ QR Bitmap ngay trên thiết bị (không gọi bất kỳ API mạng nào) điền sẵn **đúng STK + đúng số tiền nợ + nội dung thanh toán** — đưa điện thoại cho bạn quét bằng app ngân hàng nào cũng tự nhận sẵn số tiền!
-5. **Tất toán (Đã trả) / Mở lại / Xóa:** Khi bấm **Đã trả**, cho chọn có tự động ghi nhận giao dịch Thu nợ (Thu nhập) / Trả nợ (Chi tiêu) vào ví đã chọn hay không.
-
-#### Mục con 5: `Cài đặt` (Settings)
-1. **Tài khoản & Phân quyền:** Đổi họ tên, Đổi mật khẩu, Đăng xuất, nút **Mở Admin Console** (hiện với `ADMIN`), nút **Kích hoạt quyền Admin đầu tiên** (khi hệ thống chưa có Admin).
-2. **Offline-First & Supabase Cloud:** Xem số bản ghi chờ đồng bộ, thời gian đồng bộ gần nhất, nút **Đồng bộ ngay**.
-3. **Khóa ứng dụng (PIN & Vân tay):** Thiết lập / Đổi / Tắt PIN 4 số + bật/tắt Sinh trắc học.
-4. **Trạng thái Edge AI (100% trên thiết bị):**
-   - Xem trạng thái nạp model `finmate_textcnn.tflite` (`1.30 MB`) & kích thước từ điển `vocab.json`.
-   - Nút **Chạy thử Benchmark tốc độ NLP (10 câu)**: đo trực tiếp độ trễ trung bình (ms/câu) và độ chính xác ngay trên thiết bị đang chạy (rất hữu ích khi bảo vệ đồ án!).
-   - Nút **Quản lý bộ nhớ tự học (`N`)**: xem danh sách cụm từ cá nhân AI đã học, tự dạy thêm cụm từ mới (VD: `"quán cô Ba" → Ăn uống`), hoặc xóa từng mục / xóa hết.
-   - **Local SLM (Slow Path):** nút chọn file `.task` / `.bin` (Gemma / Qwen 4-bit) từ bộ nhớ ngoài qua Android Storage Access Framework, xem trạng thái đã nạp, và nút **Gỡ model SLM** để giải phóng bộ nhớ.
-5. **Giao diện & Chủ đề:**
-   - 3 chế độ chủ đề: **Giáng sinh** (tông xanh ngọc đêm đông + mũ Noel), **Sáng Classic**, **Tối Classic**.
-   - Công tắc bật/tắt **Hiệu ứng tuyết rơi** độc lập.
-6. **Nhắc nhở & Cảnh báo tự động (Notifications + WorkManager):**
-   - Nút cấp quyền thông báo Android 13+ (`POST_NOTIFICATIONS`).
-   - Công tắc **Nhắc ghi chi tiêu mỗi tối** + chọn khung giờ (`20:00`, `21:00`, `22:00`).
-   - Công tắc **Cảnh báo ngân sách 80% / 100%** (tự đẩy thông báo ngay khi vừa thêm giao dịch làm vượt ngưỡng!).
-   - Công tắc **Nhắc lịch giao dịch định kỳ**.
-   - Nút **Gửi thử thông báo ngay** để kiểm tra hiển thị trên thanh trạng thái.
-7. **Tự ghi từ Thông báo Ngân hàng (Zero-Tap Auto-Logging):**
-   - Công tắc bật/tắt dịch vụ lắng nghe thông báo.
-   - Nút mở màn hình hệ thống cấp quyền **Notification Access** cho FinMate AI.
-   - **4 nút giả lập thông báo ngân hàng 1 chạm** để demo/test ngay lập tức: `VCB -55k (Highlands)`, `MB -42k (Grab)`, `MoMo -65k (Phúc Long)`, `TCB +12,5tr (Lương)`.
-8. **Tính cách Trợ lý AI (Persona):** Chọn *Chuyên gia / Bạn thân Gen Z / Nghiêm khắc*.
-9. **Quyền riêng tư & Hiển thị:** Bật/tắt mặc định ẩn số dư khi mở app.
-10. **Dữ liệu tài khoản:**
-    - **Xuất báo cáo PDF tháng (`MonthlyPdfReportGenerator.kt`):** sinh file PDF khổ A4 chuyên nghiệp bằng Android `PdfDocument` gốc gồm thẻ KPI Thu/Chi/Ròng, biểu đồ tròn Donut vẽ trực tiếp lên PDF, bảng tiến độ Ngân sách, Sổ nợ còn mở và sổ giao dịch phân trang tự động.
-    - **Xuất CSV** & **Nhập CSV** (đọc/ghi qua trình chọn file chuẩn Android SAF).
-    - **Nạp dữ liệu mẫu tiếng Việt (Demo):** nạp nhanh trọn bộ dữ liệu Đợt 1–7 (kèm đủ 4 thẻ Cảm xúc, Latte Factor, Sổ nợ, Mục tiêu, Bộ nhớ AI tự học).
-    - **Xóa toàn bộ dữ liệu tài khoản:** dọn sạch dữ liệu tài khoản đang đăng nhập (có hộp thoại xác nhận, đồng bộ xóa mềm lên Cloud).
+1. **Mục con `Sổ`:** tìm kiếm ghi chú, lọc theo Loại / Danh mục / Nguồn (`Thủ công / Chat AI / OCR / Định kỳ / Mục tiêu / Sổ nợ / Ngân hàng`), chuyển chế độ **Danh sách ↔ Lịch chi tiêu theo ngày (Calendar Grid)**, nút **Xuất PDF nhanh**, thêm/sửa/xóa giao dịch + gắn **Thẻ Cảm xúc 1 chạm** + xem ảnh hóa đơn đính kèm.
+2. **Mục con `Ngân sách`:** tổng quan hạn mức tháng, thanh tiến độ Xanh/Vàng/Đỏ cho từng danh mục, thêm/sửa/xóa, và nút **Chép tháng trước**.
+3. **Mục con `Kế hoạch`:**
+   - **Ví & Tài khoản + VietQR gắn trực tiếp vào Ví Ngân hàng (Privacy-First):**
+     - Quản lý nhiều ví (*Tiền mặt*, *Ngân hàng*, *Ví điện tử*, *Thẻ tín dụng*), chuyển tiền giữa 2 ví.
+     - Khi tạo/sửa ví loại **Ngân hàng** (tự đoán sẵn ngân hàng theo tên ví như *Vietcombank*, *MB Bank*, *Techcombank*, *BIDV*…), có mục tùy chọn gắn **Ngân hàng + STK + Tên chủ TK** lưu **100% cục bộ trên máy theo `walletId`** (không đồng bộ STK lên Cloud, không cần mật khẩu ngân hàng).
+     - Ngay trên thẻ Ví Ngân hàng có nút icon **`QR`** mở **`QuickWalletVietQrDialog`**: sinh mã **VietQR nhận tiền chuẩn EMVCo / Napas 247** ngay tức thì — hỗ trợ cả **QR tĩnh** (để trống số tiền) lẫn **QR động** (nhập số tiền hoặc bấm chip nhanh `50k / 100k / 200k / 500k` + nội dung).
+   - **Mục tiêu tiết kiệm & AI Goal Coach (`GoalCoachSheet.kt`):**
+     - Tạo/sửa mục tiêu (chọn nhanh hạn `1 / 3 / 6 / 12 tháng`), nạp tiền trực tiếp từ ví.
+     - Bấm **`AI Lộ trình`** xem đánh giá tiến độ (*Vượt tiến độ / Đúng lộ trình / Cần tăng tốc*), số tiền cần góp **mỗi ngày / tuần / tháng**, gợi ý cắt giảm từ dữ liệu thật kèm số ngày rút ngắn **`-X ngày`**, và nút **Hỏi AI tư vấn sâu**.
+   - **Giao dịch định kỳ:** tạo lịch lặp `Hàng ngày / Hàng tuần / Hàng tháng / Hàng năm`, công tắc bật/tắt, tự sinh giao dịch khi đến hạn.
+4. **Mục con `Sổ nợ` (Sổ Nợ / Cho vay, Chia tiền nhóm & VietQR Đa ví):**
+   - Thẻ tổng quan *Họ nợ mình* vs *Mình nợ họ* + bộ lọc *Đang mở / Đã tất toán / Tất cả*.
+   - Thêm khoản nợ đơn lẻ hoặc **Chia tiền nhóm (Split Bill)** (chia đều hoặc tùy chỉnh từng người + tùy chọn ghi phần của mình vào ví).
+   - Bấm **`QR`** trên khoản Cho vay mở **`VietQrCollectDialog`**: tự lấy danh sách **Ví Ngân hàng đã gắn STK**, cho phép chuyển nhanh giữa nhiều ngân hàng (VCB / MB / TCB…) bằng dải chip phía trên, điền sẵn đúng số tiền nợ & nội dung chia bill, kèm nút 1 chạm **`Đã thu vào ví [Tên ví]`** để tất toán và cộng tiền thẳng vào đúng ví ngân hàng vừa hiện QR!
+5. **Mục con `Cài đặt`:**
+   - **Hồ sơ tài khoản:** Đổi họ tên, Đổi mật khẩu, Đăng xuất *(tài khoản `ADMIN` có thêm nút **Mở Admin Portal**; tài khoản `USER` hoàn toàn không thấy mục Admin)*.
+   - **Khóa ứng dụng:** thiết lập/tắt **PIN 4 số** + **Vân tay/Khuôn mặt**.
+   - **Trạng thái Edge AI:** xem model `finmate_textcnn.tflite` (`1,30 MB`), chạy **Benchmark tốc độ NLP (10 câu)** đo trực tiếp trên chip máy, **Quản lý bộ nhớ tự học cá nhân** (xem/dạy thêm/xóa cụm từ riêng), nạp/gỡ file **Local SLM (`.task`/`.bin`)** qua SAF.
+   - **Giao diện & Chủ đề:** 3 chủ đề (**Giáng sinh**, **Sáng Classic**, **Tối Classic**) + bật/tắt **Hiệu ứng tuyết rơi**.
+   - **Nhắc nhở & Cảnh báo tự động:** cấp quyền thông báo Android 13+, nhắc ghi chi tiêu mỗi tối (`20:00 / 21:00 / 22:00`), cảnh báo ngân sách `80%/100%`, nhắc lịch định kỳ, nút **Gửi thử thông báo ngay**.
+   - **Tự ghi từ Thông báo Ngân hàng (Zero-Tap Auto-Logging):** bật/tắt + mở cấp quyền Notification Access + **4 chip giả lập 1 chạm** (`VCB -55k`, `MB -42k`, `MoMo -65k`, `TCB +12,5tr`).
+   - **Tính cách Trợ lý AI (Persona)** & **Quyền riêng tư** (mặc định ẩn số dư).
+   - **Dữ liệu tài khoản:** **Xuất báo cáo PDF A4** (KPI, biểu đồ Donut, ngân sách, sổ nợ, sổ chi tiết phân trang), **Xuất CSV / Nhập CSV**, **Nạp dữ liệu mẫu tiếng Việt (Demo)**, và **Xóa toàn bộ dữ liệu tài khoản**.
 
 ---
 
-### 4.6. Tiện ích hệ thống Android (Widget, Thông báo nền, Đồng bộ)
+### 4.6. Tiện ích hệ thống Android (Widget, Thông báo nền, Đồng bộ im lặng)
 
-1. **Home Screen Widget (`FinMateBalanceWidgetProvider.kt`):**
-   - Thêm từ màn hình chính điện thoại: nhấn giữ màn hình Home → chọn **Widgets → FinMate AI**.
-   - Hiển thị nhanh Tổng số dư, Thu nhập & Chi tiêu tháng hiện tại (tự cập nhật mỗi khi có giao dịch mới!).
-   - Gồm 2 nút tắt 1 chạm: **Chat AI** (mở thẳng Tab Trợ lý AI) và **Quét hóa đơn** (mở thẳng Tab Quét OCR) kể cả khi app đang mở ở tab khác (`launchMode="singleTop"`).
-2. **Đồng bộ tự động 2 chiều (`SyncEngine.kt` & `FinMateSyncWorker.kt`):**
-   - Tự đẩy lên Cloud sau ~700 ms mỗi khi thêm/sửa/xóa bất kỳ bản ghi nào (giao dịch, ví, ngân sách, mục tiêu, định kỳ, chat, sổ nợ, bộ nhớ AI).
-   - Tự kéo thay đổi mới về mỗi khi mở lại app (`ON_RESUME`) và chạy định kỳ qua `WorkManager` khi có mạng.
+1. **Home Screen Widget (`FinMateBalanceWidgetProvider.kt`):** xem nhanh Tổng số dư + Thu/Chi tháng ngay trên màn hình chính Android, kèm 2 nút 1 chạm mở thẳng **Chat AI** hoặc **Quét hóa đơn**.
+2. **Đồng bộ tự động im lặng:** ghi tức thì vào Room SQLite và tự đồng bộ 2 chiều với Supabase Cloud sau ~0,7 giây khi có mạng, khi quay lại app (`ON_RESUME`) và chạy nền qua `WorkManager`.
 
 ---
 
-## 5. Bảng Checklist Kiểm thử QA (22 Kịch bản cho bạn cùng nhóm tick test)
+## 5. Bảng Checklist Kiểm thử QA (25 Kịch bản cho bạn cùng nhóm tick test)
 
-> **Hướng dẫn cho người test:** Chạy lần lượt từ nhóm I đến nhóm VI. Nếu bước nào lệch so với cột **Kết quả mong đợi**, hãy chụp màn hình (kèm tài khoản đang dùng và bước thao tác) gửi lại để xử lý ngay!
+> **Hướng dẫn:** Chạy lần lượt từ Nhóm I → Nhóm VII. Nếu có bước nào không đúng mô tả, chụp ảnh màn hình + ghi rõ tài khoản & bước thao tác gửi lại để xử lý ngay.
 
-### Nhóm I — Đăng nhập, Phân quyền & Bảo mật
-- [ ] **TC-01 · Đăng nhập nhanh Demo:** Bấm nút *"Tạo / Dùng tài khoản demo"* → vào thẳng Tổng quan với tên *Nguyễn Minh Anh*, thấy 3 ví, ~34 giao dịch, badge xanh **`Đã đồng bộ`**.
-- [ ] **TC-02 · Đăng ký & Quên mật khẩu 2 bước:** Đăng xuất → bấm *Quên mật khẩu* → nhập `testmoi@finmate.app` → hiện câu hỏi *"Thành phố bạn sinh ra là ở đâu?"* → nhập đáp án `sai gon` + mật khẩu mới → đăng nhập lại bằng mật khẩu mới thành công *(nhớ đổi lại `Test@1234` sau khi test)*.
-- [ ] **TC-03 · Admin Console & Khóa tài khoản (RBAC):** Đăng nhập `admin@finmate.app` (`Admin@1234`) → vào **Cài đặt → Mở Admin Console** → tìm `sinhvien@finmate.app` → bấm **Khóa** → đăng xuất và thử đăng nhập `sinhvien@finmate.app` (`User@1234`) → bị từ chối với thông báo tài khoản đã khóa → đăng nhập lại Admin, kiểm tra tab **Audit Log** có ghi nhận thao tác khóa, sau đó bấm **Mở khóa** lại.
-- [ ] **TC-04 · Khóa PIN 4 số & Sinh trắc học:** Vào **Cài đặt → Khóa ứng dụng** → đặt PIN `1234` → tắt hẳn app rồi mở lại → bắt buộc nhập đúng `1234` mới vào được app (nhập sai báo lỗi) → sau đó tắt PIN nếu không cần dùng tiếp.
+### Nhóm I — Xác thực, RBAC tách biệt & FinMate Admin Portal
+- [ ] **TC-01 · Đăng nhập Demo (`USER` thuần):** Bấm *"Tạo / Dùng tài khoản demo"* → vào thẳng **Tổng quan** tên *Nguyễn Minh Anh*, thấy 3 ví, 35+ GD; vào **Cài đặt** xác nhận **KHÔNG có** bất kỳ nút hay badge nào liên quan đến Admin.
+- [ ] **TC-02 · Quên mật khẩu 2 bước:** Đăng xuất → bấm *Quên mật khẩu* → nhập `testmoi@finmate.app` → hiện câu hỏi *"Thành phố bạn sinh ra là ở đâu?"* → nhập `sai gon` + mật khẩu mới → đăng nhập thành công *(nhớ đặt lại `Test@1234` sau khi test)*.
+- [ ] **TC-03 · FinMate Admin Portal & Biểu đồ (`admin@finmate.app`):** Đăng nhập `admin@finmate.app` (`Admin@1234`) → mở **thẳng vào Admin Portal**:
+  1. Tab **Tổng quan**: thấy 6 KPI, **2 biểu đồ tròn Donut** (Trạng thái & Phân quyền), **Top 5 hoạt động ẩn danh** và thẻ Chỉ số Vận hành.
+  2. Tab **Người dùng**: bấm vào `sinhvien@finmate.app` mở BottomSheet chi tiết → bấm **Khóa tài khoản** → xác nhận trên hộp thoại → thử đăng nhập `sinhvien@finmate.app` bị chặn → quay lại Admin xem **Audit Log** có ghi `LOCK_USER` → bấm **Mở khóa** lại.
+  3. Bấm nút **`Ví cá nhân`** góc trên để sang giao diện chi tiêu cá nhân, rồi vào Cài đặt bấm **Mở Admin Portal** quay lại; thử nút **Đăng xuất** trực tiếp trên Admin Portal.
+- [ ] **TC-04 · Khóa PIN 4 số & Vân tay:** Vào **Cài đặt → Khóa ứng dụng** → đặt PIN `1234` (bật thêm Vân tay nếu dùng máy thật) → tắt hẳn app mở lại → bắt buộc xác thực mới vào được app.
 
 ### Nhóm II — Tổng quan, Đa ví, Ngân sách & Lịch sử
-- [ ] **TC-05 · Tổng quan & Analytics (`demo@finmate.app`):** Kiểm tra 3 ví hiển thị đúng số dư, bấm nút **Con mắt** ẩn/hiện số tiền, thấy **Điểm Sức khỏe Tài chính**, **Streak**, cảnh báo **Chi tiêu bất thường (`680k`)**, biểu đồ **Donut** & **Cột 6 tháng**, thanh cảnh báo ngân sách *Mua sắm* vượt 100% (đỏ) và *Ăn uống* gần chạm 100% (vàng).
-- [ ] **TC-06 · Chế độ Lịch & Bộ lọc Sổ giao dịch:** Vào **Sổ & Mục → Sổ** → gõ từ khóa `"trà sữa"` để tìm kiếm → thử lọc theo Danh mục `Ăn uống` → bấm biểu tượng **Lịch** góc phải xem chi tiêu từng ngày và chạm vào ngày `19` để xem giao dịch ngày đó.
-- [ ] **TC-07 · Đa ví & Chuyển tiền giữa 2 ví:** Vào **Sổ & Mục → Kế hoạch** → bấm **Chuyển tiền** `500.000 đ` từ *Ngân hàng* sang *Tiền mặt* → kiểm tra *Ngân hàng* giảm 500k, *Tiền mặt* tăng 500k, **Tổng số dư không đổi** và không cộng nhầm vào Chi tiêu tháng.
-- [ ] **TC-08 · Ngân sách & Sao chép tháng trước:** Vào **Sổ & Mục → Ngân sách** → chuyển sang tháng sau (`Tháng 01, 2027`) → bấm **Sao chép từ tháng trước** → toàn bộ 5 hạn mức tự động được tạo sang tháng 01/2027.
+- [ ] **TC-05 · Tổng quan & Analytics (`demo@finmate.app`):** Kiểm tra 3 ví, nút **Con mắt** ẩn/hiện số dư, Điểm sức khỏe, Streak, cảnh báo đột biến Z-score `680k`, Donut 6 màu, Cột 6 tháng, thanh ngân sách vàng/đỏ — thanh tiêu đề sạch không còn nút đồng bộ/Offline thừa.
+- [ ] **TC-06 · Tìm kiếm, Lọc & Chế độ Lịch:** Vào **Sổ & Mục → Sổ** → tìm `"trà sữa"`, lọc danh mục `Ăn uống`, bật biểu tượng **Lịch** xem từng ngày trong tháng.
+- [ ] **TC-07 · Ngân sách & Chép tháng trước:** Vào **Ngân sách** → kiểm tra 2 nút *Thêm hạn mức* / *Chép tháng trước* gọn 1 dòng → chuyển sang `Tháng 01, 2027` → bấm **Chép tháng trước**.
 
-### Nhóm III — Edge AI Fast Path, Tự học cá nhân, Persona & Slow Path
-- [ ] **TC-09 · Chat AI Ghi tiêu + Độ trễ TextCNN:** Vào Tab **Trợ lý AI** → lần lượt gửi:
-  1. `"sáng ăn bún bò 45k"` → tự tạo chi tiêu `45.000 đ` mục `Ăn uống`, hiện badge `TextCNN .tflite · <10 ms`.
-  2. `"do xang 50 canh"` → tự tạo chi tiêu `50.000 đ` mục `Di chuyển`.
-  3. `"nhận thưởng 1tr5"` → tự tạo thu nhập `1.500.000 đ` mục `Thu nhập`.
-  4. `"tháng này ăn uống hết bao nhiêu?"` → trả về con số **khớp 100%** với Tổng mục Ăn uống trên Tổng quan.
-- [ ] **TC-10 · Nhập Giọng nói tiếng Việt:** Bấm biểu tượng **Micro** trong Chat AI → nói `"uống cà phê 35 nghìn"` → tự nhận chữ và gửi ghi giao dịch.
-- [ ] **TC-11 · Edge AI Tự học theo thói quen (On-Device Personalization):** Gửi `"đi quán cô Ba 40k"` → nếu AI gán sai danh mục, bấm nút **Chỉnh sửa** dưới bong bóng bot → đổi sang `Ăn uống` và Lưu → vào **Cài đặt → Quản lý bộ nhớ tự học** xác nhận cụm từ đã được lưu → quay lại Chat gõ `"quán cô Ba 50k"` → AI nhận ngay `Ăn uống` với nhãn **`Bộ nhớ cá nhân · 100%`**!
-- [ ] **TC-12 · Đổi 3 Tính cách AI & AI Tư vấn (Slow Path RAG):** Ở đầu Tab Trợ lý AI, lần lượt đổi giữa **Chuyên gia → Bạn thân Gen Z → Nghiêm khắc** và bấm nút **AI Tư vấn** (hoặc gõ *"Tháng này tôi tiêu hoang mục nào?"*) → kiểm tra giọng điệu thay đổi rõ rệt nhưng mọi con số thu/chi/vượt ngân sách đều **chính xác 100%**.
-- [ ] **TC-13 · Benchmark tốc độ NLP:** Vào **Cài đặt → Chạy thử Benchmark tốc độ NLP (10 câu)** → hiển thị báo cáo độ trễ trung bình (ms/câu) và độ chính xác ngay trên máy.
+### Nhóm III — Edge AI Fast Path, Action Agent, Tự học, Persona & Bàn phím
+- [ ] **TC-08 · Bàn phím Chat không bị che:** Vào Tab **Trợ lý AI** → chạm ô nhập tin nhắn → xác nhận bàn phím mở lên **đẩy khung nhập + nút Mic + nút Gửi + chip gợi ý nằm gọn ngay phía trên bàn phím** không bị che khuất.
+- [ ] **TC-09 · Fast Path TextCNN (`< 10 ms`):** Gửi `"sáng ăn bún bò 45k"`, `"do xang 50 canh"`, `"nhận thưởng 1tr5"`, `"tháng này ăn uống hết bao nhiêu?"` → ghi đúng số tiền/danh mục & truy vấn SQL khớp 100% Tổng quan.
+- [ ] **TC-10 · Offline Action Agent — Tự tạo Sổ nợ & Hỏi nợ:** Gửi `"cho Minh Khôi vay 200k tiền lẩu"` và `"mình nợ Ngọc Anh 55k trà sữa"`, sau đó hỏi `"ai đang nợ mình?"` → xác nhận tạo thật trong tab **Sổ nợ** và trả lời danh sách nợ chính xác.
+- [ ] **TC-11 · Offline Action Agent — Tự đặt Ngân sách, Tạo Mục tiêu, Tạo Định kỳ & Chuyển ví:** Lần lượt gửi:
+  1. `"đặt ngân sách ăn uống 2tr"` → kiểm tra mục *Ngân sách* cập nhật `2.000.000 đ`.
+  2. `"tạo mục tiêu mua iPad 15tr trong 6 tháng"` → kiểm tra mục *Kế hoạch* có mục tiêu mới kèm hạn 6 tháng.
+  3. `"tạo lịch định kỳ tiền trọ 2tr5 hàng tháng"` → kiểm tra *Kế hoạch → Định kỳ* có lịch `2.500.000 đ/tháng`.
+  4. `"chuyển 1tr từ ngân hàng sang tiền mặt"` → kiểm tra ví *Ngân hàng* giảm 1tr, *Tiền mặt* tăng 1tr, Tổng số dư không đổi.
+- [ ] **TC-12 · Hội thoại tự nhiên & Kiến thức tài chính:** Gửi `"xin chào"`, `"bạn làm được gì?"`, `"quy tắc 50/30/20 là gì?"`, `"quỹ dự phòng là gì?"` → trả lời tự nhiên đúng **Tính cách AI** đang chọn.
+- [ ] **TC-13 · Giọng nói `vi-VN`, Tự học cá nhân & Đổi 3 Persona:**
+  1. Bấm **Micro** nói `"uống cà phê 35 nghìn"` → tự ghi giao dịch.
+  2. Gửi `"quán cô Ba 40k"` → bấm *Chỉnh sửa* đổi sang `Ăn uống` → lần sau gõ `"quán cô Ba 50k"` nhận ngay `Ăn uống` với nhãn **Tự học**.
+  3. Đổi **Chuyên gia → Bạn thân Gen Z → Nghiêm khắc** và bấm **AI Tư vấn** → giọng điệu đổi rõ rệt, số liệu chuẩn 100%.
+- [ ] **TC-14 · Benchmark tốc độ NLP trên thiết bị thật:** Vào **Cài đặt → Chạy thử Benchmark tốc độ NLP (10 câu)** → ghi nhận độ trễ trung bình (ms/câu) trên máy thật.
 
 ### Nhóm IV — Offline OCR, Line-Item Tách món & Share-to-Log
-- [ ] **TC-14 · Quét Hóa đơn mẫu & Tách từng món (Line-Item OCR):** Vào Tab **Quét OCR** → bấm nút **"Thử ngay"** (mẫu Bách Hóa Xanh) → kiểm tra `ReceiptConfirmSheet` bắt đúng tổng `185.000 đ` (lọc bỏ tiền thừa `315k`), hiện danh sách từng món hàng → thử chuyển sang chế độ **Tách lưu N giao dịch** → bấm Lưu → quay lại tab **Sổ** kiểm tra đủ N giao dịch riêng lẻ!
-- [ ] **TC-15 · Chọn ảnh hóa đơn / Share-to-Log:** Bấm **Chọn ảnh từ thư viện** chọn 1 ảnh hóa đơn hoặc bill chuyển khoản (hoặc từ app Ảnh của Android bấm **Chia sẻ → FinMate AI**) → app tự chuyển vào Tab Quét OCR, nhận diện số tiền & mở bảng xác nhận lưu.
+- [ ] **TC-15 · Giao diện Quét hóa đơn & Thử mẫu tách món:** Vào Tab **Quét OCR** → kiểm tra không còn badge `Offline OCR`, nút **`Chụp hóa đơn`** và **`Chọn ảnh`** nằm gọn **1 dòng** → bấm **"Thử ngay"** (Bách Hóa Xanh) → kiểm tra bóc chuẩn `185.000 đ` (lọc tiền thừa `315k`), thử chuyển sang **Tách lưu N món** và lưu thành công.
+- [ ] **TC-16 · Camera thật / Chọn ảnh / Share-to-Log:** Chụp 1 hóa đơn thật hoặc từ app Ảnh bấm **Chia sẻ → FinMate** → mở thẳng Tab Quét, nhận diện số tiền & lưu kèm ảnh hóa đơn.
 
-### Nhóm V — Tính năng Đột phá Đợt 6 & Đợt 7 (Điểm ăn tiền)
-- [ ] **TC-16 · Zero-Tap Tự ghi từ Thông báo Ngân hàng:** Vào **Cài đặt → Tự ghi từ Thông báo Ngân hàng** → bấm thử các chip demo **`VCB -55k (Highlands)`** và **`TCB +12,5tr (Lương)`** → thấy thông báo hệ thống bật lên, tiền tự cộng/trừ vào ví và xuất hiện trong Sổ với nhãn nguồn **`Ngân hàng`**.
-- [ ] **TC-17 · Sổ nợ, Chia tiền nhóm & VietQR Offline:** Vào **Sổ & Mục → Sổ nợ**:
-  1. Bấm nút **`QR`** ở khoản *Minh Khôi · 170.000 đ* → nhập 1 STK + chọn ngân hàng (VD: Vietcombank) → hiện **mã QR chuẩn VietQR** kèm tên ngân hàng, STK và đúng `170.000 đ` (thử quét bằng app ngân hàng thật để kiểm chứng tự điền sẵn số tiền!).
-  2. Bấm **Chia tiền nhóm** → tạo bill `400.000 đ` chia đều cho 2 người bạn + tích ghi phần của mình → kiểm tra tự sinh 2 phiếu nợ và 1 giao dịch chi tiêu.
-  3. Bấm **Đã trả** ở 1 khoản nợ → chọn ghi nhận vào ví → số dư ví tự động tăng/giảm tương ứng.
-- [ ] **TC-18 · Radar Hành vi, Latte Factor, Cảm xúc & Ngày 0 Đồng:**
-  1. Trên **Tổng quan**, bấm thẻ **Radar Hành vi & Ngày 0 Đồng** → kiểm tra hiển thị đủ **Heatmap 7×4**, **Latte Factor** (Cà phê & Trà sữa, Săn sale, Gọi xe, Ăn vặt kèm tổng quy đổi ×12 tháng), và **Lịch 28 ngày 0đ** màu xanh kiểu GitHub.
-  2. Thử gắn thẻ Cảm xúc (`😤 Stress`, `🎯 Thiết yếu`, `😊 Vui vẻ`) khi thêm/sửa vài giao dịch (hoặc dùng `testmoi@finmate.app` bấm **Nạp dữ liệu mẫu**) → mở lại Radar kiểm tra phần **Chi tiêu theo Cảm xúc** hiển thị tỷ trọng & cảnh báo tâm lý.
-- [ ] **TC-19 · AI Lộ trình đạt Mục tiêu (Goal Coach):** Vào **Sổ & Mục → Kế hoạch → Mục tiêu tiết kiệm** → bấm nút **`AI Lộ trình`** trên mục tiêu *"Du lịch Đà Lạt cùng nhóm"* (Cần tăng tốc) và *"Mua Laptop đồ án AI"* → kiểm tra hiển thị mức cần tiết kiệm **ngày/tuần/tháng**, các gợi ý cắt giảm có số ngày rút ngắn **`-X ngày`**, rồi bấm **Hỏi Trợ lý AI lập kế hoạch sâu hơn** để chuyển sang Chat phân tích tiếp.
+### Nhóm V — Ví Ngân hàng ↔ VietQR Privacy-First & Sổ nợ
+- [ ] **TC-17 · Gắn STK cục bộ vào Ví Ngân hàng & QR nhận tiền nhanh:** Vào **Sổ & Mục → Kế hoạch**:
+  1. Bấm icon **`QR`** trên thẻ ví *Ngân hàng* (hoặc tạo thêm 1 ví ngân hàng thứ 2 tên `"MB Bank"` và gắn STK) → nhập STK → hiện mã **VietQR tĩnh**.
+  2. Bấm chip **`100k`** và nhập nội dung `"An trua"` → mã QR cập nhật động ngay tức thì (thử quét bằng app ngân hàng thật để kiểm chứng tự điền sẵn `100.000 đ`!).
+- [ ] **TC-18 · VietQR đa ví trong Sổ nợ & Nút 1 chạm "Đã thu vào ví này":** Vào **Sổ nợ**:
+  1. Bấm **`QR`** ở khoản *Hoàng Nam · 170.000 đ* → thấy chip chọn nhanh giữa các Ví Ngân hàng đã gắn STK + mã QR điền sẵn `170.000 đ`.
+  2. Bấm **`Đã thu vào ví [Tên ví]`** → khoản nợ tự chuyển sang *Đã tất toán* và ví ngân hàng đó tự cộng `+170.000 đ`!
+  3. Thử nút **Chia tiền nhóm** tạo bill chia cho 2 người bạn.
 
-### Nhóm VI — Offline Airplane Mode, Xuất PDF/CSV, Giao diện, Thông báo & Widget
-- [ ] **TC-20 · Kiểm chứng 100% Offline (Chế độ máy bay — Bắt buộc cho Demo Bảo vệ):**
-  1. Bật **Airplane Mode** (tắt hoàn toàn Wi-Fi & 4G).
-  2. Thực hiện liên tiếp 4 việc: **Chat ghi tiêu**, **Quét hóa đơn (Thử ngay)**, **Bấm AI Tư vấn**, **Mở mã VietQR đòi nợ**.
-  3. Xác nhận cả 4 luồng chạy mượt không báo lỗi mạng; badge trên Tổng quan hiện **`Offline (x)`**.
-  4. Tắt Airplane Mode → chờ vài giây (hoặc bấm vào badge) → badge chuyển xanh **`Đã đồng bộ`** và dữ liệu mới xuất hiện trên bảng Supabase!
-- [ ] **TC-21 · Xuất báo cáo PDF tháng, Xuất/Nhập CSV & Giao diện:**
-  1. Vào **Cài đặt → Xuất báo cáo PDF (Tháng 12, 2026)** → lưu file `.pdf` và mở kiểm tra có đủ thẻ KPI, biểu đồ tròn Donut, ngân sách, sổ nợ và bảng chi tiết.
-  2. Thử **Xuất CSV**; chuyển sang `testmoi@finmate.app` thử **Nhập CSV** vừa xuất.
-  3. Vào **Cài đặt → Giao diện & Chủ đề**: chuyển thử **Giáng sinh ↔ Sáng Classic ↔ Tối Classic** và bật/tắt **Hiệu ứng tuyết rơi**.
-- [ ] **TC-22 · Thông báo tự động & Home Screen Widget:**
-  1. Vào **Cài đặt → Nhắc nhở & Cảnh báo tự động** → bấm **Cấp quyền** (nếu Android 13+) → bấm **Gửi thử thông báo ngay** → thấy thông báo hiện trên thanh trạng thái.
-  2. Thêm 1 khoản chi `Ăn uống` lớn để vượt 100% ngân sách tháng → xác nhận thông báo cảnh báo ngân sách tự bật lên.
-  3. Ra màn hình chính Android → thêm **Widget FinMate AI** → xác nhận hiển thị đúng số dư, bấm nút **Chat AI** và **Quét** trên Widget mở đúng thẳng tab tương ứng.
+### Nhóm VI — Radar Hành vi, AI Goal Coach & Zero-Tap Bank
+- [ ] **TC-19 · Radar Hành vi, Latte Factor, Cảm xúc & Ngày 0 Đồng:** Trên **Tổng quan**, bấm thẻ **Radar Hành vi & Ngày 0 Đồng** → kiểm tra Heatmap 7×4, Latte Factor (quy đổi ×12 tháng), Lịch 28 ngày 0đ; gắn thử thẻ Cảm xúc (`😤 Stress`, `🎯 Thiết yếu`) ở vài giao dịch (hoặc dùng `testmoi@finmate.app` bấm *Nạp dữ liệu mẫu*) để xem mục **Chi tiêu theo Cảm xúc**.
+- [ ] **TC-20 · AI Lộ trình đạt Mục tiêu (Goal Coach):** Vào **Kế hoạch → Mục tiêu tiết kiệm** → bấm **`AI Lộ trình`** → kiểm tra mức góp ngày/tuần/tháng, gợi ý cắt giảm `-X ngày`, và bấm **Hỏi AI tư vấn sâu**.
+- [ ] **TC-21 · Zero-Tap Tự ghi từ Thông báo Ngân hàng:** Vào **Cài đặt → Tự ghi từ Thông báo Ngân hàng** → bấm 4 nút giả lập (`VCB -55k`, `MB -42k`, `MoMo -65k`, `TCB +12,5tr`) → thông báo bật lên và tiền tự cộng/trừ vào ví + xuất hiện trong Sổ với nhãn **Ngân hàng**.
+
+### Nhóm VII — Airplane Mode Offline, PDF/CSV, Giao diện, Thông báo & Widget
+- [ ] **TC-22 · Demo 100% Offline (Chế độ máy bay):** Bật **Airplane Mode** → thực hiện liên tiếp **Chat ghi tiêu + Tạo sổ nợ qua Chat + Quét hóa đơn mẫu + AI Tư vấn + Mở mã VietQR** → mọi thứ hoạt động tức thì không báo lỗi mạng → tắt Airplane Mode chờ vài giây → mở Supabase / máy thứ 2 kiểm tra dữ liệu mới đã tự động đồng bộ lên Cloud!
+- [ ] **TC-23 · Xuất PDF A4 & Xuất/Nhập CSV:** Vào **Cài đặt → Xuất báo cáo PDF** kiểm tra đủ KPI, Donut Chart, ngân sách, sổ nợ & bảng chi tiết; thử **Xuất CSV** rồi sang `testmoi@finmate.app` **Nhập CSV**.
+- [ ] **TC-24 · Chủ đề Noel / Sáng / Tối & Thông báo:** Đổi 3 chủ đề + công tắc tuyết rơi; bấm **Gửi thử thông báo ngay** trong Cài đặt.
+- [ ] **TC-25 · Home Screen Widget:** Thêm **Widget FinMate** ra màn hình chính điện thoại → kiểm tra số dư cập nhật đúng và 2 nút **Chat AI / Quét hóa đơn** mở thẳng đúng tab.

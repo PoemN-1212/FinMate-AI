@@ -24,9 +24,6 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PieChart
@@ -35,7 +32,6 @@ import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.Transaction
 import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.ui.auth.FinMateBrandLogo
@@ -79,9 +74,7 @@ import kotlin.math.abs
 fun DashboardScreen(
     state: DashboardUiState,
     userName: String,
-    syncState: SyncUiState,
     masked: Boolean,
-    onSyncNow: () -> Unit,
     onToggleMask: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -114,45 +107,38 @@ fun DashboardScreen(
             }
         }
 
-        // Header row: Brand + user greeting + live Offline-First Sync status pill
+        // Header row: Brand + user greeting
         item(key = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    FinMateBrandLogo(sizeDp = 42)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(
-                                text = "FinMate AI",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (ext.isChristmasMode) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AcUnit,
-                                    contentDescription = null,
-                                    tint = ext.festiveRed,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
+                FinMateBrandLogo(sizeDp = 42)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
-                            text = if (ext.isChristmasMode) "Giáng sinh an lành, $userName" else "Xin chào, $userName",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "FinMate",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
+                        if (ext.isChristmasMode) {
+                            Icon(
+                                imageVector = Icons.Rounded.AcUnit,
+                                contentDescription = null,
+                                tint = ext.festiveRed,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
+                    Text(
+                        text = if (ext.isChristmasMode) "Giáng sinh an lành, $userName" else "Xin chào, $userName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                SyncStatusPill(syncState = syncState, onClick = onSyncNow)
             }
         }
 
@@ -437,7 +423,7 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Ghi nhanh bằng Trợ lý AI", style = MaterialTheme.typography.titleMedium)
-                        Text("VD: \"Sáng ăn bún bò 45k\" · Edge AI Offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("VD: \"Sáng ăn bún bò 45k\", \"đổ xăng 60k\"", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -613,33 +599,6 @@ fun DashboardScreen(
         )
     }
 }
-
-@Composable
-private fun SyncStatusPill(syncState: SyncUiState, onClick: () -> Unit) {
-    val ext = FinMateThemeDefaults.colors
-    val (bg, fg, icon, label) = when {
-        syncState.isSyncing -> Quad(ext.aiAccentContainer, ext.aiAccent, null, "Đồng bộ...")
-        syncState.isOffline -> Quad(ext.warningContainer, ext.warning, Icons.Rounded.CloudOff, if (syncState.pendingCount > 0) "Offline (${syncState.pendingCount})" else "Offline")
-        syncState.pendingCount > 0 -> Quad(ext.warningContainer, ext.warning, Icons.Rounded.CloudUpload, "Chờ (${syncState.pendingCount})")
-        else -> Quad(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, Icons.Rounded.CloudDone, "Đã đồng bộ")
-    }
-    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = bg) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (icon == null) {
-                CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = fg)
-            } else {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = fg)
-        }
-    }
-}
-
-private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 @Composable
 private fun HeroPill(text: String) {

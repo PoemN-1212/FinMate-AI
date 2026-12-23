@@ -86,7 +86,7 @@ object MonthlyPdfReportGenerator {
             bodyPaint.color = colorSlate600
             bodyPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(
-                "FinMate AI · Báo cáo tạo hoàn toàn ngoại tuyến (${DateTimeUtils.formatDateTime(data.generatedAtMs)})",
+                "FinMate · Báo cáo tài chính cá nhân (${DateTimeUtils.formatDateTime(data.generatedAtMs)})",
                 MARGIN,
                 PAGE_H - 20f,
                 bodyPaint,
@@ -105,7 +105,7 @@ object MonthlyPdfReportGenerator {
         titlePaint.color = Color.WHITE
         titlePaint.textSize = 16f
         canvas.drawText(
-            "FINMATE AI — BÁO CÁO TÀI CHÍNH ${data.yearMonth.displayLabel().uppercase()}",
+            "FINMATE — BÁO CÁO TÀI CHÍNH ${data.yearMonth.displayLabel().uppercase()}",
             MARGIN + 16f,
             y + 28f,
             titlePaint,

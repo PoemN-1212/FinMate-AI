@@ -68,9 +68,9 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
         val title = if (todayCount == 0) {
-            "FinMate AI · Nhắc ghi chi tiêu hôm nay"
+            "FinMate · Nhắc ghi chi tiêu hôm nay"
         } else {
-            "FinMate AI · Tổng kết nhanh hôm nay"
+            "FinMate · Tổng kết nhanh hôm nay"
         }
         val body = if (todayCount == 0) {
             "Hôm nay bạn chưa ghi khoản nào. Mở Chat AI nhắn 1 câu (VD: \"ăn tối 45k\") chỉ mất 3 giây nhé!"
@@ -123,9 +123,9 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
         val title = if (generatedCount > 0) {
-            "FinMate AI · Đã ghi $generatedCount giao dịch định kỳ"
+            "FinMate · Đã ghi $generatedCount giao dịch định kỳ"
         } else {
-            "FinMate AI · Nhắc lịch định kỳ sắp tới"
+            "FinMate · Nhắc lịch định kỳ sắp tới"
         }
         val body = if (generatedCount > 0) {
             "Hệ thống vừa tự động ghi nhận $generatedCount khoản định kỳ đến hạn vào sổ giao dịch."
@@ -169,7 +169,7 @@ object NotificationHelper {
             context = context,
             channelId = CHANNEL_BUDGET,
             notificationId = NOTIF_ID_TEST,
-            title = "FinMate AI · Thông báo đang hoạt động!",
+            title = "FinMate · Thông báo đang hoạt động!",
             body = "Nhắc chi tiêu buổi tối, cảnh báo ngân sách 80%/100% và lịch định kỳ đã sẵn sàng 100% Offline.",
             targetTab = MainActivity.TAB_CHAT,
             highPriority = true,

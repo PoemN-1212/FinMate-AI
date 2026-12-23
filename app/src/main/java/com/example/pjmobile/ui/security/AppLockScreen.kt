@@ -81,7 +81,7 @@ fun launchBiometricPrompt(
         },
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("Mở khóa FinMate AI")
+        .setTitle("Mở khóa FinMate")
         .setSubtitle("Xác thực sinh trắc học để bảo vệ dữ liệu tài chính")
         .setNegativeButtonText("Dùng mã PIN")
         .build()
@@ -141,7 +141,7 @@ fun AppLockScreen(
             FinMateBrandLogo(sizeDp = 72)
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Nhập mã PIN FinMate AI",
+                text = "Nhập mã PIN FinMate",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
             Spacer(modifier = Modifier.height(6.dp))

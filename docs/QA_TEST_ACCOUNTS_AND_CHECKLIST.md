@@ -1,9 +1,9 @@
 # Báo cáo Release APK (R8), Danh sách Tài khoản Mẫu & Kịch bản Test FinMate AI
 
-> **Ngày cập nhật:** 20/12/2026  
-> **Dự án:** FinMate AI (`com.example.pjmobile`) · Supabase Project `finmate-ai`  
-> **Trạng thái kiểm chứng:** `assembleRelease` (R8 + `lintVitalRelease`) **BUILD SUCCESSFUL** (`117.56 MB`) · **78/78 Unit Tests Pass**  
-> **Tài liệu hướng dẫn chi tiết toàn bộ chức năng & 22 kịch bản QA cho bạn cùng nhóm:** xem [FINMATE_AI_FULL_FEATURE_AND_QA_GUIDE.md](FINMATE_AI_FULL_FEATURE_AND_QA_GUIDE.md)
+> **Ngày cập nhật:** 24/12/2026  
+> **Dự án:** FinMate (`com.example.pjmobile`) · Supabase Project `finmate-ai`  
+> **Trạng thái kiểm chứng:** `assembleRelease` (R8 + `lintVitalRelease`) **BUILD SUCCESSFUL** · **85/85 Unit Tests Pass**  
+> **Tài liệu hướng dẫn chi tiết toàn bộ chức năng & 25 kịch bản QA cho bạn cùng nhóm:** xem [FINMATE_AI_FULL_FEATURE_AND_QA_GUIDE.md](FINMATE_AI_FULL_FEATURE_AND_QA_GUIDE.md)
 
 ---
 
@@ -23,10 +23,10 @@
 
 | # | Vai trò | Email | Mật khẩu | Họ tên | Câu hỏi bảo mật → Đáp án | Dữ liệu & Mục đích test |
 | :-: | :---: | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`ADMIN`** | `admin@finmate.app` | `Admin@1234` | Quản Trị Viên FinMate | *Tên trường đại học của bạn là gì?* → **`finmate`** | **Quản trị chính:** 3 ví, **31 GD** (3 tháng, có Latte Factor, đột biến `680k`, Streak), 4 ngân sách, **3 mục tiêu** (AI Goal Coach), 2 định kỳ, **4 khoản Sổ nợ** (VietQR), **3 cụm AI tự học**, **5 tin chat** + mở **Admin Console** |
-| **2** | **`USER`** | `sinhvien@finmate.app` | `User@1234` | Trần Bảo Ngọc | *Món ăn yêu thích của bạn là gì?* → **`bun bo`** | **User đầy đủ dữ liệu:** 3 ví, **31 GD**, 4 ngân sách, **3 mục tiêu**, 2 định kỳ, **4 khoản Sổ nợ**, **3 cụm AI tự học**, **5 tin chat** — test góc nhìn User thường & test bị Admin khóa/mở khóa |
+| **1** | **`ADMIN`** | `admin@finmate.app` | `Admin@1234` | Quản Trị Viên FinMate | *Tên trường đại học của bạn là gì?* → **`finmate`** | **Quản trị chuyên biệt:** đăng nhập mở thẳng **FinMate Admin Portal** (2 biểu đồ Donut, Top 5 hoạt động ẩn danh, Chi tiết User, Khóa/Đổi quyền có xác nhận, Audit Log + nút *Ví cá nhân*). Dữ liệu cá nhân: 3 ví, 31 GD, 4 ngân sách, 3 mục tiêu, 2 định kỳ, 4 Sổ nợ, 3 AI tự học |
+| **2** | **`USER`** | `sinhvien@finmate.app` | `User@1234` | Trần Bảo Ngọc | *Món ăn yêu thích của bạn là gì?* → **`bun bo`** | **User đầy đủ dữ liệu (ẩn sạch Admin):** 3 ví, 31 GD, 4 ngân sách, 3 mục tiêu, 2 định kỳ, 4 Sổ nợ, 3 AI tự học — test góc nhìn User thường & test bị Admin khóa/mở khóa |
 | **3** | **`USER`** | `testmoi@finmate.app` | `Test@1234` | Lê Minh Khoa | *Thành phố bạn sinh ra là ở đâu?* → **`sai gon`** | **Tài khoản sạch (Cold-Start, 0 GD):** test Quên mật khẩu 2 bước (`sai gon`), Nhập CSV, Airplane Mode sync, bấm **"Nạp dữ liệu mẫu"** (có sẵn đủ 4 thẻ Cảm xúc Mood) |
-| **4** | **`ADMIN`** | `demo@finmate.app` | `Demo@1234` | Nguyễn Minh Anh | *(Nút 1 chạm màn Đăng nhập)* | **Demo tổng hợp đầy đủ nhất:** 3 ví, **34 GD** (T10–T12/2026, đủ 9 danh mục + Latte Factor + Heatmap T6–T7 + đột biến `680k`), **5 ngân sách**, **3 mục tiêu**, **3 định kỳ**, **4 khoản Sổ nợ**, **3 cụm AI tự học**, **13 tin chat** |
+| **4** | **`USER`** | `demo@finmate.app` | `Demo@1234` | Nguyễn Minh Anh | *(Nút 1 chạm màn Đăng nhập)* | **Demo User tổng hợp đầy đủ nhất (ẩn sạch Admin):** 3 ví, **35+ GD** (T10–T12/2026, đủ 9 danh mục + Latte Factor + Heatmap T6–T7 + đột biến `680k`), **5 ngân sách**, **3 mục tiêu**, **3 định kỳ**, **4 Sổ nợ**, **3 AI tự học**, **15+ tin chat** |
 
 ---
 

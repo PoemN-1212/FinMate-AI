@@ -74,10 +74,13 @@ class ChatViewModel(
     companion object {
         val quickPrompts = listOf(
             "Sáng ăn bún bò 45k",
-            "Đổ xăng 60k",
-            "Nhận lương 12tr5",
-            "Hôm nay tiêu bao nhiêu?",
+            "Cho Minh Khôi vay 200k tiền lẩu",
+            "Đặt ngân sách ăn uống 2tr",
+            "Tạo mục tiêu mua iPad 15tr trong 6 tháng",
+            "Chuyển 1tr từ ngân hàng sang tiền mặt",
+            "Ai đang nợ mình?",
             "Tháng này ăn uống hết bao nhiêu?",
+            "Bạn làm được gì?",
         )
 
         fun factory(

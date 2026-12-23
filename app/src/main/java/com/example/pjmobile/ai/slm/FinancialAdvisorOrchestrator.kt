@@ -17,6 +17,8 @@ class FinancialAdvisorOrchestrator(
     private val localSlmEngine: LocalSlmEngine?,
     private val personaProvider: () -> AiPersona = { AiPersona.EXPERT },
 ) {
+    fun isLocalSlmReady(): Boolean = localSlmEngine?.status()?.isFilePresent == true
+
     suspend fun advise(
         userId: String,
         userQuestion: String,

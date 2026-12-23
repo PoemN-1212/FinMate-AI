@@ -36,7 +36,7 @@ object VietnameseAmountParser {
 
     // 1) Compact million shorthand: "1tr2", "1tr25", "1tr250", "1m2", "1 triệu 2"
     private val millionCompoundRegex = Regex(
-        """(?i)(?<!\p{L})(\d{1,3})\s*(?:triệu|trieu|tr|củ|cu|m)\s*(\d{1,3})(?!\s*(?:k|nghìn|nghin|ngàn|ngan|đ|d|vnd|\p{L}|\d))"""
+        """(?i)(?<!\p{L})(\d{1,3})\s*(?:triệu|trieu|tr|củ|cu|m)\s*(\d{1,3})(?!\p{L}|\d)(?!\s*(?:k|nghìn|nghin|ngàn|ngan|cành|canh|đ|d|vnd|ngày|ngay|tháng|thang|tuần|tuan|năm|nam)(?!\p{L}))"""
     )
 
     // 2) Million + "rưỡi": "1tr rưỡi", "2 củ rưỡi", "1 triệu rưỡi"

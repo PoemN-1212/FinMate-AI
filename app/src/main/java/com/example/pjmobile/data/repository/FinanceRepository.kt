@@ -220,6 +220,9 @@ class FinanceRepository(
     suspend fun getBudgetsByMonthOnce(userId: String, yearMonth: YearMonthKey): List<Budget> =
         budgetDao.getByMonthOnce(userId, yearMonth.storageKey()).map { it.toDomain() }
 
+    suspend fun getWalletsOnce(userId: String): List<Wallet> =
+        walletDao.getActiveOnce(userId).map { it.toDomain() }
+
     suspend fun getDefaultWalletName(userId: String): String =
         walletDao.getActiveOnce(userId).firstOrNull()?.name ?: "Tiền mặt"
 
@@ -554,13 +557,16 @@ class FinanceRepository(
                 id = newUuid(),
                 userId = userId,
                 sender = ChatSender.BOT.name,
-                text = "Xin chào $fullName! Mình là FinMate AI — trợ lý tài chính Edge AI chạy 100% Offline trên Room SQLite & tự đồng bộ Supabase.\n\n" +
-                    "Bạn có thể gõ hoặc bấm nút Mic nói tự nhiên:\n" +
-                    "• Ghi nhanh: \"sáng ăn bún bò 45k\", \"đổ xăng 60k\", \"nhận lương 12tr5\"\n" +
-                    "• Hỏi số liệu 100% chính xác: \"hôm nay tiêu bao nhiêu?\", \"tháng này ăn uống hết bao nhiêu?\"\n" +
-                    "• Phân tích nhanh: \"tháng này tôi tiêu hoang mục nào?\"",
+                text = "Xin chào $fullName! Mình là Trợ lý FinMate — bạn có thể nhắn tự nhiên hoặc bấm nút Mic nói để mình xử lý ngay:\n\n" +
+                    "• Ghi nhanh thu/chi: \"sáng ăn bún bò 45k\", \"đổ xăng 60k\", \"nhận lương 12tr5\"\n" +
+                    "• Tự tạo sổ nợ, ngân sách, mục tiêu, định kỳ & chuyển ví:\n" +
+                    "   – \"cho Minh Khôi vay 200k tiền lẩu\"\n" +
+                    "   – \"đặt ngân sách ăn uống 2tr\"\n" +
+                    "   – \"tạo mục tiêu mua iPad 15tr trong 6 tháng\"\n" +
+                    "   – \"chuyển 1tr từ ngân hàng sang tiền mặt\"\n" +
+                    "• Hỏi số liệu & tư vấn: \"tháng này ăn uống hết bao nhiêu?\", \"ai đang nợ mình?\", \"quy tắc 50/30/20 là gì?\"",
                 linkedTransactionId = null,
-                metadata = "Edge AI Fast Path · 100% Offline",
+                metadata = "Trợ lý FinMate · Action Agent",
                 timestamp = now,
                 updatedAt = now,
                 deletedAt = null,

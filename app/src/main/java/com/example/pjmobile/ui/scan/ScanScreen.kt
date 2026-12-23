@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -65,6 +64,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -163,45 +163,17 @@ fun ScanScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Quét hóa đơn OCR",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "CameraX + Google ML Kit v2 · 100% Offline",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "Offline OCR",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Quét hóa đơn",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Tự động bóc tổng tiền, tách từng món & phân loại danh mục",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -344,13 +316,19 @@ fun ScanScreen(
                     onClick = { captureFromCamera() },
                     enabled = !state.isScanning,
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Chụp hóa đơn")
+                    Text(
+                        text = "Chụp hóa đơn",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 OutlinedButton(
                     onClick = {
@@ -360,13 +338,19 @@ fun ScanScreen(
                     },
                     enabled = !state.isScanning,
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Chọn ảnh")
+                    Text(
+                        text = "Chọn ảnh",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -421,27 +405,27 @@ fun ScanScreen(
         item {
             FinMateCard {
                 Text(
-                    text = "Quy trình xử lý Offline OCR (3 tầng)",
+                    text = "Hướng dẫn quét nhanh",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 PipelineStep(
                     step = "1",
-                    title = "Chụp CameraX hoặc Chọn ảnh",
-                    description = "Nén JPEG tối đa ~300 KB lưu cục bộ, đồng bộ nền lên private bucket Supabase khi có mạng.",
+                    title = "Chụp hóa đơn hoặc Chọn ảnh có sẵn",
+                    description = "Hỗ trợ hóa đơn siêu thị, quán ăn và ảnh chụp màn hình chuyển khoản ngân hàng.",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 PipelineStep(
                     step = "2",
-                    title = "ML Kit v2 Bundled + ReceiptParser",
-                    description = "Đọc chữ offline, ghép dòng 2 cột, lọc bỏ tiền khách đưa/tiền thừa/MST để bóc chuẩn TỔNG CỘNG.",
+                    title = "Tự động đọc số tiền & tách từng món",
+                    description = "Nhận diện văn bản thông minh, lọc tiền khách đưa/tiền thừa để lấy chuẩn TỔNG CỘNG.",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 PipelineStep(
                     step = "3",
-                    title = "Module 2 Edge NLP tự gán Danh mục",
-                    description = "Đẩy tên cửa hàng & món hàng sang TextCNN / Fallback rồi mở BottomSheet duyệt nhanh.",
+                    title = "AI tự gán danh mục & xác nhận lưu",
+                    description = "Gợi ý danh mục tự động, cho phép lưu gộp hoặc tách riêng từng món chỉ với 1 chạm.",
                 )
             }
         }
