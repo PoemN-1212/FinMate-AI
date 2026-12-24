@@ -305,7 +305,7 @@ class MainViewModel(
                 learnedRule != null ->
                     "Đã cập nhật · AI đã tự học \"${learnedRule.displayPhrase}\" → ${learnedRule.category.displayName}!"
                 isEditing -> "Đã cập nhật giao dịch"
-                else -> "Đã lưu giao dịch (tự đồng bộ Cloud)"
+                else -> "Đã lưu giao dịch"
             }
             emitMessage(msg)
         }
@@ -510,16 +510,33 @@ class MainViewModel(
         emitMessage("Đã đổi tính cách AI: ${persona.displayName}")
     }
 
-    fun saveVietQrProfile(bankBin: String, accountNumber: String, accountName: String) {
-        preferencesManager.saveVietQrProfile(bankBin, accountNumber, accountName)
-        emitMessage("Đã lưu tài khoản nhận VietQR ($accountNumber)")
+    fun saveWalletBankProfile(
+        walletId: String,
+        bankBin: String,
+        accountNumber: String,
+        accountName: String,
+        showToast: Boolean = true,
+    ) {
+        val cleanAcc = accountNumber.trim().replace(" ", "")
+        if (cleanAcc.isBlank()) {
+            preferencesManager.removeWalletBankProfile(walletId)
+        } else {
+            preferencesManager.saveWalletBankProfile(walletId, bankBin, cleanAcc, accountName)
+            if (showToast) {
+                emitMessage("Đã lưu STK nhận VietQR ($cleanAcc) trên thiết bị")
+            }
+        }
+    }
+
+    fun removeWalletBankProfile(walletId: String) {
+        preferencesManager.removeWalletBankProfile(walletId)
     }
 
     fun sendTestNotification() {
         val posted = NotificationHelper.showTestNotification(appContext)
         emitMessage(
             if (posted) "Đã gửi thông báo thử! Kiểm tra thanh trạng thái trên cùng nhé."
-            else "Chưa có quyền thông báo — hãy bật quyền Thông báo cho FinMate AI.",
+            else "Chưa có quyền thông báo — hãy bật quyền Thông báo cho FinMate.",
         )
     }
 
@@ -642,7 +659,7 @@ class MainViewModel(
             val count = withContext(Dispatchers.IO) {
                 financeRepository.seedSampleData(user.id, user.fullName)
             }
-            emitMessage("Đã nạp $count giao dịch, ví, ngân sách & mục tiêu mẫu (đang đồng bộ Cloud)")
+            emitMessage("Đã nạp $count giao dịch, ví, ngân sách & mục tiêu mẫu")
             syncEngine.syncNow(user.id)
         }
     }
@@ -654,7 +671,7 @@ class MainViewModel(
                 financeRepository.clearAllUserData(user.id, user.fullName)
             }
             lastDeleted = null
-            emitMessage("Đã xóa dữ liệu của tài khoản (đang đồng bộ Cloud)")
+            emitMessage("Đã xóa dữ liệu của tài khoản")
             syncEngine.syncNow(user.id)
         }
     }
@@ -688,7 +705,7 @@ class MainViewModel(
                 }
             }
             result.onSuccess { count ->
-                emitMessage(if (count > 0) "Đã nhập $count giao dịch (tự đồng bộ Cloud)" else "Không tìm thấy dòng giao dịch hợp lệ")
+                emitMessage(if (count > 0) "Đã nhập $count giao dịch" else "Không tìm thấy dòng giao dịch hợp lệ")
                 if (count > 0) syncEngine.syncNow(uid)
             }.onFailure {
                 emitMessage("Nhập CSV thất bại: ${it.localizedMessage ?: "Lỗi"}")

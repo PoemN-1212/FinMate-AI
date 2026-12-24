@@ -73,7 +73,7 @@ data class FinancialRagContext(
             AiPersona.BESTIE -> "Phong cách: Bạn thân Gen Z thân thiện, gần gũi, dùng giọng khích lệ tích cực nhưng vẫn chuẩn xác con số."
             AiPersona.STRICT_COACH -> "Phong cách: Huấn luyện viên tài chính nghiêm khắc, thẳng thắn nhắc nhở mạnh mẽ nếu chi tiêu vượt hạn mức."
         }
-        appendLine("Vai trò: Bạn là FinMate AI — trợ lý tư vấn tài chính cá nhân chạy 100% offline trên điện thoại.")
+        appendLine("Vai trò: Bạn là FinMate — trợ lý tư vấn tài chính cá nhân chạy 100% offline trên điện thoại.")
         appendLine(personaInstruction)
         appendLine("QUY TẮC BẮT BUỘC:")
         appendLine("1. CHỈ sử dụng các con số có thật trong khối DỮ LIỆU JSON bên dưới, tuyệt đối KHÔNG bịa số liệu mới.")

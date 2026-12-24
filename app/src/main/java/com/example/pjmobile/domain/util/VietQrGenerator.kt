@@ -41,6 +41,26 @@ object VietQrGenerator {
     fun findBankByBin(bin: String): VietBankOption? =
         supportedBanks.firstOrNull { it.bin == bin.trim() }
 
+    /** Guesses the most likely Vietnamese bank BIN from a user's wallet name (e.g. "MB Bank", "TCB"). */
+    fun guessBankBinFromWalletName(walletName: String): String {
+        val lower = walletName.trim().lowercase(Locale.ROOT)
+        return when {
+            lower.contains("vietcombank") || lower.contains("vcb") -> "970436"
+            lower.contains("techcombank") || lower.contains("tcb") -> "970407"
+            lower.contains("sacombank") || lower.contains("stb") -> "970403"
+            lower.contains("bidv") -> "970418"
+            lower.contains("vietin") || lower.contains("vtb") -> "970415"
+            lower.contains("acb") -> "970416"
+            lower.contains("tpbank") || lower.contains("tpb") || lower.contains("tiên phong") -> "970423"
+            lower.contains("vpbank") || lower.contains("vpb") -> "970432"
+            lower.contains("agribank") || lower.contains("agri") -> "970405"
+            lower.contains("ocb") -> "970448"
+            lower.contains("vib") -> "970441"
+            lower.contains("mbbank") || Regex("""\bmb\b""").containsMatchIn(lower) -> "970422"
+            else -> "970436"
+        }
+    }
+
     /**
      * Builds an official EMVCo / Napas 247 VietQR TLV payload string with CRC16-CCITT checksum.
      */

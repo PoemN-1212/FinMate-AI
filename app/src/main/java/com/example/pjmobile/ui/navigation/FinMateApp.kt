@@ -2,9 +2,11 @@ package com.example.pjmobile.ui.navigation
 
 import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -139,7 +141,6 @@ private fun AuthenticatedFinMateShell(
     val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
     val sheetState by mainViewModel.sheetState.collectAsStateWithLifecycle()
     val totalTxCount by mainViewModel.totalTransactionCount.collectAsStateWithLifecycle()
-    val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
     val wallets by mainViewModel.wallets.collectAsStateWithLifecycle()
     val personalNlpRules by mainViewModel.personalNlpRules.collectAsStateWithLifecycle()
     val slmStatus by mainViewModel.slmStatus.collectAsStateWithLifecycle()
@@ -172,7 +173,7 @@ private fun AuthenticatedFinMateShell(
     val edgeNlpStatus = remember(container) { container.hybridNlpEngine.status() }
 
     var ledgerSubTab by rememberSaveable { mutableStateOf(LedgerSubTab.HISTORY) }
-    var showAdminConsole by rememberSaveable { mutableStateOf(false) }
+    var showAdminConsole by rememberSaveable(user.id) { mutableStateOf(user.isAdmin) }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: FinMateTab.DASHBOARD.route
@@ -236,7 +237,8 @@ private fun AuthenticatedFinMateShell(
         AdminConsoleScreen(
             currentAdminId = user.id,
             adminViewModel = adminViewModel,
-            onBack = { showAdminConsole = false },
+            onSwitchToPersonalApp = { showAdminConsole = false },
+            onLogout = mainViewModel::logout,
             onShowMessage = mainViewModel::emitMessage,
         )
         return
@@ -248,7 +250,7 @@ private fun AuthenticatedFinMateShell(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.systemBars,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             if (showFab) {
@@ -283,15 +285,15 @@ private fun AuthenticatedFinMateShell(
             startDestination = FinMateTab.DASHBOARD.route,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
         ) {
             composable(FinMateTab.DASHBOARD.route) {
                 DashboardScreen(
                     state = dashboardState,
                     userName = user.fullName,
-                    syncState = syncState,
                     masked = preferences.hideBalance,
-                    onSyncNow = { mainViewModel.syncNow(showToast = true) },
                     onToggleMask = mainViewModel::toggleHideBalance,
                     onPreviousMonth = mainViewModel::previousMonth,
                     onNextMonth = mainViewModel::nextMonth,
@@ -378,13 +380,11 @@ private fun AuthenticatedFinMateShell(
                     planningState = planningState,
                     debtState = debtState,
                     preferences = preferences,
-                    syncState = syncState,
                     edgeNlpStatus = edgeNlpStatus,
                     slmStatus = slmStatus,
                     isImportingSlm = isImportingSlm,
                     personalNlpRules = personalNlpRules,
                     totalTransactionCount = totalTxCount,
-                    onSyncNow = { mainViewModel.syncNow(showToast = true) },
                     onRunNlpBenchmark = {
                         val report = container.hybridNlpEngine.runLatencyBenchmark()
                         val msg = String.format(
@@ -404,7 +404,6 @@ private fun AuthenticatedFinMateShell(
                     onImportSlmUri = mainViewModel::importSlmModel,
                     onRemoveSlmModel = mainViewModel::removeSlmModel,
                     onOpenAdminConsole = { showAdminConsole = true },
-                    onBootstrapFirstAdmin = mainViewModel::bootstrapFirstAdmin,
                     onUpdateProfile = mainViewModel::updateProfile,
                     onChangePassword = mainViewModel::changePassword,
                     onSetPin = mainViewModel::setPin,
@@ -443,8 +442,10 @@ private fun AuthenticatedFinMateShell(
                         ledgerViewModel.saveWallet(w) { mainViewModel.emitMessage("Đã lưu ví ${w.name}") }
                     },
                     onDeleteWallet = { id ->
+                        mainViewModel.removeWalletBankProfile(id)
                         ledgerViewModel.deleteWallet(id) { mainViewModel.emitMessage("Đã xóa ví") }
                     },
+                    onSaveWalletBankProfile = mainViewModel::saveWalletBankProfile,
                     onSaveGoal = { g ->
                         ledgerViewModel.saveGoal(g) { mainViewModel.emitMessage("Đã lưu mục tiêu ${g.name}") }
                     },
@@ -474,7 +475,6 @@ private fun AuthenticatedFinMateShell(
                         navigateTo(FinMateTab.CHAT)
                         chatViewModel.sendMessage(prompt)
                     },
-                    onSaveVietQrProfile = mainViewModel::saveVietQrProfile,
                     onSaveDebt = { d ->
                         ledgerViewModel.saveDebt(d) { mainViewModel.emitMessage("Đã lưu khoản nợ với ${d.personName}") }
                     },

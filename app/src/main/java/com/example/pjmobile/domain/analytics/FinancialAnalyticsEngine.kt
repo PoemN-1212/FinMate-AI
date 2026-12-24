@@ -142,7 +142,7 @@ object FinancialAnalyticsEngine {
         }
 
         val summary = when {
-            monthExpense == 0L && monthIncome == 0L -> "Ghi thêm giao dịch để FinMate AI tính điểm sức khỏe & dự báo."
+            monthExpense == 0L && monthIncome == 0L -> "Ghi thêm giao dịch để FinMate tính điểm sức khỏe & dự báo."
             depletionDay != null -> "Tốc độ tiêu hiện tại dự kiến chạm trần vào ngày $depletionDay/${yearMonth.month}. Nên giữ ≤ ${CurrencyFormatter.formatCompact(safePerDay)}/ngày."
             safePerDay > 0L -> "Nhịp chi tiêu cân bằng · An toàn để tiêu ~${CurrencyFormatter.formatCompact(safePerDay)}/ngày."
             else -> "Chi tiêu trung bình ${CurrencyFormatter.formatCompact(avgDaily)}/ngày trong tháng ${yearMonth.month}."

@@ -62,7 +62,7 @@ object RuleBasedAdvisorFallback {
             sb.append("• Hiện chưa có giao dịch nào trong ${ctx.monthDisplay}.\n\n")
             sb.append("Gợi ý bắt đầu:\n")
             sb.append("1. Ghi khoản thu/chi đầu tiên ngay trong khung chat (VD: \"nhận lương 10tr\", \"ăn sáng 35k\").\n")
-            sb.append("2. Đặt hạn mức Ngân sách cho Ăn uống & Mua sắm ở tab Sổ & Mục để FinMate AI cảnh báo sớm.")
+            sb.append("2. Đặt hạn mức Ngân sách cho Ăn uống & Mua sắm ở tab Sổ & Mục để FinMate cảnh báo sớm.")
             return sb.toString()
         }
 

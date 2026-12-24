@@ -9,10 +9,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.Wallet
@@ -138,6 +142,8 @@ fun ReceiptConfirmSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -146,7 +152,10 @@ fun ReceiptConfirmSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                         contentDescription = null,
@@ -154,8 +163,10 @@ fun ReceiptConfirmSheet(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Xác nhận hóa đơn OCR",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        text = "Xác nhận hóa đơn",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Surface(
@@ -483,9 +494,10 @@ fun ReceiptConfirmSheet(
                     onClick = onDismiss,
                     enabled = !isSaving,
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) {
-                    Text("Hủy")
+                    Text("Hủy", maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = {
@@ -516,6 +528,7 @@ fun ReceiptConfirmSheet(
                     },
                     enabled = !isSaving,
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1.5f).height(48.dp),
                 ) {
                     if (isSaving) {
@@ -527,7 +540,12 @@ fun ReceiptConfirmSheet(
                     } else {
                         Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (splitMode && selectedLines.isNotEmpty()) "Tách lưu ${selectedLines.size} món" else "Lưu giao dịch OCR")
+                        Text(
+                            text = if (splitMode && selectedLines.isNotEmpty()) "Tách lưu ${selectedLines.size} món" else "Lưu giao dịch",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

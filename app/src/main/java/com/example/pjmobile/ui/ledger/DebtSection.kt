@@ -62,10 +62,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.data.repository.SplitBillParticipant
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.DebtRecord
+import com.example.pjmobile.data.local.WalletBankInfo
 import com.example.pjmobile.domain.model.DebtType
 import com.example.pjmobile.domain.model.Wallet
 import com.example.pjmobile.domain.model.newUuid
@@ -87,10 +89,11 @@ fun DebtSection(
     state: DebtUiState,
     wallets: List<Wallet>,
     masked: Boolean,
+    walletBankProfiles: Map<String, WalletBankInfo>,
     vietQrBankBin: String,
     vietQrAccountNumber: String,
     vietQrAccountName: String,
-    onSaveVietQrProfile: (String, String, String) -> Unit,
+    onSaveWalletBankProfile: (walletId: String, bankBin: String, accountNumber: String, accountName: String) -> Unit,
     onSaveDebt: (DebtRecord) -> Unit,
     onSettleDebt: (debtId: String, recordTx: Boolean, walletId: String?) -> Unit,
     onReopenDebt: (String) -> Unit,
@@ -195,20 +198,22 @@ fun DebtSection(
                 Button(
                     onClick = { editingDebt = null; showAddDebtDialog = true },
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Thêm khoản nợ", maxLines = 1)
+                    Text("Thêm khoản nợ", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = { showSplitBillDialog = true },
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Rounded.Groups, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Chia tiền nhóm", maxLines = 1)
+                    Text("Chia tiền nhóm", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -389,10 +394,16 @@ fun DebtSection(
     qrDebt?.let { debt ->
         VietQrCollectDialog(
             debt = debt,
-            savedBankBin = vietQrBankBin,
-            savedAccountNumber = vietQrAccountNumber,
-            savedAccountName = vietQrAccountName,
-            onSaveBankProfile = onSaveVietQrProfile,
+            wallets = wallets,
+            walletBankProfiles = walletBankProfiles,
+            legacyBankBin = vietQrBankBin,
+            legacyAccountNumber = vietQrAccountNumber,
+            legacyAccountName = vietQrAccountName,
+            onSaveWalletBankProfile = onSaveWalletBankProfile,
+            onConfirmCollectedToWallet = { walletId ->
+                onSettleDebt(debt.id, true, walletId)
+                qrDebt = null
+            },
             onDismiss = { qrDebt = null },
         )
     }

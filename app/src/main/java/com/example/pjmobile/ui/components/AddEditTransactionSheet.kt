@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -170,6 +171,7 @@ fun AddEditTransactionSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = 20.dp),
         ) {
             Row(
@@ -520,7 +522,7 @@ fun AddEditTransactionSheet(
                                 )
                             }
                             Text(
-                                text = if (isCloudSynced) "Cloud Private" else "Offline cục bộ",
+                                text = if (isCloudSynced) "Đã sao lưu" else "Đã lưu",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )

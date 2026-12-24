@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -29,10 +31,13 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.example.pjmobile.data.local.WalletBankInfo
 import com.example.pjmobile.domain.analytics.GoalCoachPlan
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.RecurringFrequency
@@ -69,9 +75,12 @@ import com.example.pjmobile.domain.model.WalletType
 import com.example.pjmobile.domain.model.newUuid
 import com.example.pjmobile.domain.util.CurrencyFormatter
 import com.example.pjmobile.domain.util.DateTimeUtils
+import com.example.pjmobile.domain.util.VietQrGenerator
+import com.example.pjmobile.ui.components.BankProfileFormFields
 import com.example.pjmobile.ui.components.EmptyStateView
 import com.example.pjmobile.ui.components.FinMateCard
 import com.example.pjmobile.ui.components.GoalCoachSheet
+import com.example.pjmobile.ui.components.QuickWalletVietQrDialog
 import com.example.pjmobile.ui.theme.FinMateThemeDefaults
 
 fun WalletType.icon(): ImageVector = when (this) {
@@ -88,6 +97,8 @@ fun parseHexColor(hex: String, fallback: Color = Color(0xFF0F766E)): Color =
 fun PlanningSection(
     state: PlanningUiState,
     masked: Boolean,
+    walletBankProfiles: Map<String, WalletBankInfo>,
+    onSaveWalletBankProfile: (walletId: String, bankBin: String, accountNumber: String, accountName: String, showToast: Boolean) -> Unit,
     onSaveWallet: (Wallet) -> Unit,
     onDeleteWallet: (String) -> Unit,
     onSaveGoal: (SavingGoal) -> Unit,
@@ -103,6 +114,7 @@ fun PlanningSection(
     val ext = FinMateThemeDefaults.colors
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var showWalletDialog by remember { mutableStateOf(false) }
+    var qrWallet by remember { mutableStateOf<Wallet?>(null) }
 
     var editingGoal by remember { mutableStateOf<SavingGoal?>(null) }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -134,6 +146,8 @@ fun PlanningSection(
         }
         items(state.wallets, key = { "w_${it.wallet.id}" }) { wb ->
             val accent = parseHexColor(wb.wallet.colorHex)
+            val bankInfo = walletBankProfiles[wb.wallet.id]
+            val bankShort = bankInfo?.let { VietQrGenerator.findBankByBin(it.bankBin)?.shortName }
             FinMateCard(
                 contentPadding = 14.dp,
                 onClick = { editingWallet = wb.wallet; showWalletDialog = true },
@@ -151,7 +165,28 @@ fun PlanningSection(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(wb.wallet.name, style = MaterialTheme.typography.titleMedium)
-                        Text(wb.wallet.type.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val subtitle = when {
+                            wb.wallet.type == WalletType.BANK && bankInfo != null && bankInfo.accountNumber.isNotBlank() ->
+                                "${bankShort ?: "VietQR"} · ••••${bankInfo.accountNumber.takeLast(4)}"
+                            wb.wallet.type == WalletType.BANK ->
+                                "Ngân hàng · Chạm QR để gắn STK"
+                            else -> wb.wallet.type.displayName
+                        }
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (wb.wallet.type == WalletType.BANK) {
+                        FilledTonalIconButton(
+                            onClick = { qrWallet = wb.wallet },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCode2,
+                                contentDescription = "Mã VietQR nhận tiền",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         text = CurrencyFormatter.formatBalance(wb.currentBalance, masked),
@@ -342,10 +377,30 @@ fun PlanningSection(
     if (showWalletDialog) {
         WalletEditDialog(
             initial = editingWallet,
+            initialBankInfo = editingWallet?.let { walletBankProfiles[it.id] },
             canDelete = editingWallet != null && state.wallets.size > 1,
             onDismiss = { showWalletDialog = false },
-            onSave = { onSaveWallet(it); showWalletDialog = false },
+            onSave = { wallet, bankInfo ->
+                onSaveWallet(wallet)
+                if (wallet.type == WalletType.BANK && bankInfo != null && bankInfo.accountNumber.isNotBlank()) {
+                    onSaveWalletBankProfile(wallet.id, bankInfo.bankBin, bankInfo.accountNumber, bankInfo.accountName, false)
+                } else {
+                    onSaveWalletBankProfile(wallet.id, "", "", "", false)
+                }
+                showWalletDialog = false
+            },
             onDelete = { id -> onDeleteWallet(id); showWalletDialog = false },
+        )
+    }
+
+    qrWallet?.let { w ->
+        QuickWalletVietQrDialog(
+            wallet = w,
+            bankInfo = walletBankProfiles[w.id],
+            onSaveBankInfo = { bin, accNum, accName ->
+                onSaveWalletBankProfile(w.id, bin, accNum, accName, true)
+            },
+            onDismiss = { qrWallet = null },
         )
     }
 
@@ -394,24 +449,42 @@ fun PlanningSection(
 @Composable
 private fun WalletEditDialog(
     initial: Wallet?,
+    initialBankInfo: WalletBankInfo?,
     canDelete: Boolean,
     onDismiss: () -> Unit,
-    onSave: (Wallet) -> Unit,
+    onSave: (Wallet, WalletBankInfo?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
     var type by remember(initial) { mutableStateOf(initial?.type ?: WalletType.CASH) }
     var initialBal by remember(initial) { mutableStateOf(initial?.initialBalance?.toString() ?: "0") }
+    var bankBin by remember(initial, initialBankInfo) {
+        mutableStateOf(
+            initialBankInfo?.bankBin?.ifBlank { null }
+                ?: initial?.let { VietQrGenerator.guessBankBinFromWalletName(it.name) }
+                ?: "970436",
+        )
+    }
+    var accountNum by remember(initialBankInfo) { mutableStateOf(initialBankInfo?.accountNumber ?: "") }
+    var accountName by remember(initialBankInfo) { mutableStateOf(initialBankInfo?.accountName ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Thêm ví mới" else "Chỉnh sửa ví") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tên ví (VD: Vietcombank, MoMo)") },
+                    onValueChange = { next ->
+                        name = next
+                        if (initialBankInfo == null && accountNum.isBlank() && type == WalletType.BANK) {
+                            bankBin = VietQrGenerator.guessBankBinFromWalletName(next)
+                        }
+                    },
+                    label = { Text("Tên ví (VD: Vietcombank, MB Bank)") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -420,7 +493,12 @@ private fun WalletEditDialog(
                     WalletType.entries.forEach { wt ->
                         val selected = wt == type
                         Surface(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { type = wt },
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                                type = wt
+                                if (wt == WalletType.BANK && initialBankInfo == null && accountNum.isBlank()) {
+                                    bankBin = VietQrGenerator.guessBankBinFromWalletName(name)
+                                }
+                            },
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
@@ -446,6 +524,27 @@ private fun WalletEditDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (type == WalletType.BANK) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                    Text(
+                        text = "Thông tin nhận VietQR (Tùy chọn)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Chỉ lưu riêng trên máy để tạo mã QR nhận tiền, không đồng bộ lên Cloud và không yêu cầu mật khẩu ngân hàng.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    BankProfileFormFields(
+                        selectedBin = bankBin,
+                        onSelectBin = { bankBin = it },
+                        accountNumber = accountNum,
+                        onAccountNumberChange = { accountNum = it },
+                        accountName = accountName,
+                        onAccountNameChange = { accountName = it },
+                    )
+                }
             }
         },
         confirmButton = {
@@ -458,6 +557,15 @@ private fun WalletEditDialog(
                         WalletType.E_WALLET -> "#DB2777"
                         WalletType.CREDIT -> "#7C3AED"
                     }
+                    val bankInfo = if (type == WalletType.BANK && accountNum.trim().length >= 4) {
+                        WalletBankInfo(
+                            bankBin = bankBin,
+                            accountNumber = accountNum.trim(),
+                            accountName = accountName.trim(),
+                        )
+                    } else {
+                        null
+                    }
                     onSave(
                         Wallet(
                             id = initial?.id ?: newUuid(),
@@ -467,6 +575,7 @@ private fun WalletEditDialog(
                             colorHex = initial?.colorHex ?: colorHex,
                             isDefault = initial?.isDefault ?: false,
                         ),
+                        bankInfo,
                     )
                 },
             ) { Text("Lưu", fontWeight = FontWeight.Bold) }

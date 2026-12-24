@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -89,6 +88,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pjmobile.ai.bank.BankAutoLogProcessor
 import com.example.pjmobile.ai.nlp.EdgeNlpStatus
@@ -97,10 +97,8 @@ import com.example.pjmobile.data.local.AppPreferences
 import com.example.pjmobile.domain.model.AiPersona
 import com.example.pjmobile.domain.model.Category
 import com.example.pjmobile.domain.model.PersonalNlpRule
-import com.example.pjmobile.domain.model.SyncUiState
 import com.example.pjmobile.domain.model.User
 import com.example.pjmobile.domain.model.YearMonthKey
-import com.example.pjmobile.domain.util.DateTimeUtils
 import com.example.pjmobile.notifications.NotificationHelper
 import com.example.pjmobile.ui.auth.FinMateBrandLogo
 import com.example.pjmobile.ui.components.FinMateCard
@@ -117,13 +115,11 @@ fun SettingsSection(
     user: User,
     selectedMonth: YearMonthKey,
     preferences: AppPreferences,
-    syncState: SyncUiState,
     edgeNlpStatus: EdgeNlpStatus,
     slmStatus: SlmModelStatus,
     isImportingSlm: Boolean,
     personalNlpRules: List<PersonalNlpRule>,
     totalTransactionCount: Int,
-    onSyncNow: () -> Unit,
     onRunNlpBenchmark: () -> Unit,
     onAddPersonalNlpRule: (phrase: String, category: Category) -> Unit,
     onDeletePersonalNlpRule: (String) -> Unit,
@@ -131,7 +127,6 @@ fun SettingsSection(
     onImportSlmUri: (Uri) -> Unit,
     onRemoveSlmModel: () -> Unit,
     onOpenAdminConsole: () -> Unit,
-    onBootstrapFirstAdmin: () -> Unit,
     onUpdateProfile: (String, (Boolean, String?) -> Unit) -> Unit,
     onChangePassword: (String, String, (Boolean, String?) -> Unit) -> Unit,
     onSetPin: (String) -> Unit,
@@ -214,16 +209,18 @@ fun SettingsSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(user.fullName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (user.isAdmin) ext.aiAccentContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Text(
-                                    text = user.role.name,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (user.isAdmin) ext.aiAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
+                            if (user.isAdmin) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = ext.aiAccentContainer,
+                                ) {
+                                    Text(
+                                        text = "ADMIN",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = ext.aiAccent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                         }
                         Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -241,18 +238,7 @@ fun SettingsSection(
                     ) {
                         Icon(Icons.Rounded.AdminPanelSettings, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Mở Admin Console (Quản trị hệ thống)")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                } else {
-                    OutlinedButton(
-                        onClick = onBootstrapFirstAdmin,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.AdminPanelSettings, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Kích hoạt quyền Admin đầu tiên")
+                        Text("Mở Admin Portal (Quản trị hệ thống)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -260,53 +246,24 @@ fun SettingsSection(
                     OutlinedButton(
                         onClick = { showChangePassword = true },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Key, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đổi mật khẩu", maxLines = 1)
+                        Text("Đổi mật khẩu", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { showLogoutConfirm = true },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ext.expense),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Logout, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đăng xuất", maxLines = 1)
+                        Text("Đăng xuất", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
-                }
-            }
-        }
-
-        // Offline-First Cloud Sync status
-        item {
-            FinMateCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CloudSync, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Offline-First & Supabase Cloud", style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                val lastText = syncState.lastSyncedAt?.let { DateTimeUtils.formatDateTime(it) } ?: "Chưa đồng bộ"
-                Text(
-                    text = "Lần đồng bộ cuối: $lastText · Đang chờ đẩy: ${syncState.pendingCount} mục",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!syncState.lastError.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(syncState.lastError, style = MaterialTheme.typography.bodySmall, color = ext.expense)
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onSyncNow,
-                    enabled = !syncState.isSyncing,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (syncState.isSyncing) "Đang đồng bộ..." else "Đồng bộ ngay với Supabase")
                 }
             }
         }
@@ -389,7 +346,7 @@ fun SettingsSection(
                     Text("Quản lý bộ nhớ tự học (${personalNlpRules.size})")
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
-                StatusRow("Offline OCR (ML Kit v2 + Tách món)", "CameraX + ML Kit Bundled + Tách dòng món hàng", "Sẵn sàng", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+                StatusRow("Quét hóa đơn OCR (ML Kit + Tách món)", "Nhận diện tự động & tách từng dòng món hàng", "Sẵn sàng", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = ext.cardBorder)
                 StatusRow(
                     title = "Slow Path (Local SLM 4-bit)",
@@ -760,7 +717,7 @@ fun SettingsSection(
                 Text("Dữ liệu tài khoản ($totalTransactionCount giao dịch)", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Lưu tức thì trong Room SQLite trên máy và đồng bộ nền (WorkManager) lên PostgreSQL Supabase.",
+                    text = "Dữ liệu được lưu an toàn và tự động sao lưu theo tài khoản của bạn.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -775,7 +732,7 @@ fun SettingsSection(
                 ) {
                     Icon(Icons.Rounded.PictureAsPdf, null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Xuất báo cáo PDF (${selectedMonth.displayLabel()})")
+                    Text("Xuất báo cáo PDF (${selectedMonth.displayLabel()})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -785,20 +742,22 @@ fun SettingsSection(
                             exportLauncher.launch("finmate_backup_$stamp.csv")
                         },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Upload, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Xuất CSV")
+                        Text("Xuất CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { importLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Nhập CSV")
+                        Text("Nhập CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))

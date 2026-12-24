@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -120,7 +123,8 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(messages.size, imeBottom > 0) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
@@ -159,15 +163,15 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Trợ lý FinMate AI",
+                        text = "Trợ lý FinMate",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = if (nlpStatus.isTfliteLoaded) {
-                            "Edge AI · TextCNN .tflite · 100% Offline"
+                            "Trợ lý tài chính thông minh · TextCNN AI"
                         } else {
-                            "Edge AI Fast Path (Fallback) · 100% Offline"
+                            "Trợ lý tài chính AI thông minh"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -206,7 +210,14 @@ fun ChatScreen(
                 FilterChip(
                     selected = activePersona == persona,
                     onClick = { onSelectPersona(persona) },
-                    label = { Text(persona.displayName, style = MaterialTheme.typography.labelSmall) },
+                    label = {
+                        Text(
+                            text = persona.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
                 )
             }
         }

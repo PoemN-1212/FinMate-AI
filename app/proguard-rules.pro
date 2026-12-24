@@ -5,6 +5,7 @@
 -keepattributes *Annotation*
 -keep class com.example.pjmobile.data.remote.** { *; }
 -keep class com.example.pjmobile.data.local.CachedUserRecord { *; }
+-keep class com.example.pjmobile.data.local.WalletBankInfo { *; }
 -keep class com.example.pjmobile.ai.nlp.VocabSpec { *; }
 -keep class com.example.pjmobile.domain.usecase.FinancialRagContext { *; }
 -keep class com.example.pjmobile.domain.usecase.RagCategorySpend { *; }
